@@ -1,0 +1,22 @@
+name: EmprendeU
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  EmprendeU:
+    type: application
+    platform: iOS
+    sources: [EmprendeU]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: co.emprendeu.mobile
+        PRODUCT_NAME: EmprendeU
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: 1
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Emprende U
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Selecciona una foto para tu publicación.
+        INFOPLIST_KEY_NSCameraUsageDescription: Toma una foto para tu publicación.
+        TARGETED_DEVICE_FAMILY: "1,2"

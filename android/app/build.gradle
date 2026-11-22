@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+
+def origin = providers.gradleProperty('euOrigin').orElse('https://emprendeu.example').get()
+def parsed = new URI(origin)
+if (parsed.scheme != 'https' || !parsed.host || parsed.userInfo || parsed.query || parsed.fragment || !(parsed.path in ['', '/'])) {
+    throw new GradleException('euOrigin debe ser un origen HTTPS sin ruta ni credenciales.')
+}
+android {
+    namespace 'co.emprendeu.mobile'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'co.emprendeu.mobile'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'ORIGIN', '"' + origin + '"'
+    }
+    buildFeatures { buildConfig true }
+}

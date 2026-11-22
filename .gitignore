@@ -1,0 +1,80 @@
+# --- Entorno y secretos ---
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.cer
+secrets.json
+secrets.yaml
+secrets.yml
+secrets.toml
+secrets.ini
+keystore.properties
+google-services.json
+GoogleService-Info.plist
+
+# --- Python ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# --- Datos locales ---
+data/
+*.sqlite3*
+
+# --- Android / Gradle ---
+.gradle/
+build/
+local.properties
+*.iml
+.externalNativeBuild/
+.cxx/
+captures/
+*.hprof
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
+# --- iOS / Xcode ---
+DerivedData/
+xcuserdata/
+Pods/
+.swiftpm/
+Carthage/
+*.ipa
+*.dSYM/
+*.dSYM.zip
+*.xcscmblueprint
+*.xccheckout
+
+# --- IDE / sistema operativo ---
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Varios ---
+*.log
+logs/
+*.bak
+*.tmp
+node_modules/

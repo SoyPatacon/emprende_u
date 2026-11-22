@@ -1,0 +1,44 @@
+"""Operaciones locales del responsable del servidor."""
+import argparse
+from getpass import getpass
+from .core import CATEGORIES, ROOT, VERSION, db, initialize, password_hash
+
+SAMPLES = [
+    ("Lienzo circular", "Bolsa de lona cruda con estampado azul y asas largas.", 42000, 1, "Taller Índigo"),
+    ("Rollos de canela", "Dos rollos recién horneados, con glaseado de vainilla.", 12000, 0, "Horno de Patio"),
+    ("Argollas doradas", "Par de argollas pequeñas de acero con acabado dorado.", 28000, 2, "Línea Áurea"),
+    ("Audífonos de diadema", "Audífonos inalámbricos con almohadillas acolchadas.", 89000, 3, "Nodo Sonoro"),
+    ("Bitácora de dibujo", "Cuaderno anillado de hojas lisas para bocetos.", 19000, 4, "Papel de Taller"),
+    ("Cálculo entre pares", "Acompañamiento individual para repasar derivadas con ejercicios.", 22000, 5, "Aula Abierta"),
+]
+
+def demo():
+    initialize()
+    with db() as c:
+        campus=c.execute("SELECT id FROM universities ORDER BY id LIMIT 1").fetchone()[0]
+        for i in reversed(range(len(SAMPLES))):
+            title,desc,price,cat,name=SAMPLES[i]
+            email=f"sample{i}@demo.invalid"
+            cursor=c.execute("""INSERT OR IGNORE INTO users(email,name,password,role,university,phone,accepted,demo)
+                VALUES(?,?,'!','vendedor',?,'',?,1)""",(email,name,campus,VERSION))
+            if cursor.rowcount:
+                c.execute("""INSERT INTO listings(seller,title,description,price,category,subject,mode,unit,stock,photo)
+                    VALUES(?,?,?,?,?,?,?,?,?,?)""",(cursor.lastrowid,title,desc,price,CATEGORIES[cat],"Cálculo I" if cat==5 else "",
+                    "Virtual" if cat==5 else "","hora" if cat==5 else "",i!=3,(ROOT/f"web/assets/sample{i}.webp").read_bytes()))
+
+def admin():
+    initialize()
+    name=input("Nombre: ").strip()
+    email=input("Correo: ").strip().casefold()
+    password=getpass("Contraseña (mínimo 12 caracteres): ")
+    if len(password)<12 or not name or "@" not in email:
+        raise SystemExit("Datos no válidos.")
+    with db() as c:
+        c.execute("""INSERT INTO users(name,email,password,role,university,phone,accepted)
+            VALUES(?,?,?,'admin',(SELECT min(id) FROM universities),'',?)""",(name,email,password_hash(password),VERSION))
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("command",choices=["init","demo","admin"])
+    args=parser.parse_args()
+    {"init":initialize,"demo":demo,"admin":admin}[args.command]()
