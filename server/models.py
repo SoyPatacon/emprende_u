@@ -26,6 +26,9 @@ class Signup(Login):
             raise ValueError("El vendedor necesita WhatsApp con indicativo.")
         return self
 
+class Avatar(Input):
+    photo: str = Field(min_length=1, max_length=2800000)
+
 class ForgotPassword(Input):
     email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")]
 

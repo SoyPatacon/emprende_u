@@ -17,6 +17,7 @@ const escape = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
 const money = value => new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(value);
 const rate = item => money(item.price)+(item.unit?' / '+escape(item.unit):'');
 const imageURL = id => '/api/listings/'+Number(id)+'/photo';
+const shopAvatarURL = id => '/api/shops/'+Number(id)+'/avatar';
 const empty = (title,body='')=>'<div class="empty"><h3>'+escape(title)+'</h3><p>'+escape(body)+'</p></div>';
 const heading = (title,kicker='')=>'<div class="page-heading">'+(kicker?'<small class="eyebrow">'+escape(kicker)+'</small>':'')+'<h1>'+escape(title)+'</h1></div>';
 const back = (target='#catalog',label='Volver al catálogo')=>'<a class="back" href="'+target+'">'+icon('back')+escape(label)+'</a>';
@@ -48,7 +49,7 @@ function show(html){dialogBody.innerHTML=html;if(!dialog.open)dialog.showModal()
 function legalText(kind){
  const operator=escape(boot.operator||'Operador pendiente de identificación'), contact=escape(boot.privacy_email||'Canal de consultas pendiente de configuración');
   return kind==='terms'?'<h2>Términos y condiciones</h2><p>Emprende U conecta emprendimientos y personas de la comunidad universitaria. El vendedor responde por la descripción, precio y disponibilidad de sus ofertas. La entrega y el pago se acuerdan directamente entre las partes.</p><p>Publica únicamente fotos que tengas derecho a compartir. Se prohíben suplantaciones, fraude, contenido ofensivo y servicios que vulneren la integridad académica. Puedes reportar una publicación desde su ficha. Administración puede ocultarla tras revisar el reporte.</p><p>Responsable: '+operator+'. Contacto: '+contact+'. Versión 1.1.</p>':
-  '<h2>Política de privacidad</h2><p>Responsable: '+operator+'. Canal de consultas, correcciones y solicitudes de eliminación: '+contact+'.</p><p>Usamos nombre, correo, universidad y contraseña protegida para gestionar la cuenta. Las publicaciones, el nombre del emprendimiento, su universidad y las reseñas son públicos. Solo quienes inician sesión pueden consultar el WhatsApp de un vendedor.</p><p>Guardamos favoritos para generar avisos de disponibilidad. Registramos reportes para moderación e intentos de acceso temporalmente para limitar abusos. La cookie de sesión caduca a los siete días. Cerrar sesión la revoca.</p><p>Para recuperar la contraseña enviamos un enlace a tu correo mediante Gmail de Google. Guardamos únicamente el hash del token, válido por 30 minutos. Al cambiar la contraseña se eliminan los enlaces pendientes y se revocan las sesiones. En producción, los datos y las fotos se alojan en PostgreSQL del proveedor configurado por el responsable.</p><p>Al abrir WhatsApp sales del directorio y se aplican las condiciones de ese servicio. Conservamos el contenido mientras la cuenta está activa o sea necesario para resolver un reporte. Puedes solicitar acceso, corrección o supresión a través del canal indicado. Versión 1.1.</p>';
+  '<h2>Política de privacidad</h2><p>Responsable: '+operator+'. Canal de consultas, correcciones y solicitudes de eliminación: '+contact+'.</p><p>Usamos nombre, correo, universidad, foto de perfil opcional y contraseña protegida para gestionar la cuenta. La foto se muestra en tu cuenta; si eres vendedor, también en el perfil público de tu emprendimiento. Las publicaciones, el nombre del emprendimiento, su universidad y las reseñas son públicos. Solo quienes inician sesión pueden consultar el WhatsApp de un vendedor.</p><p>Guardamos favoritos para generar avisos de disponibilidad. Registramos reportes para moderación e intentos de acceso temporalmente para limitar abusos. La cookie de sesión caduca a los siete días. Cerrar sesión la revoca.</p><p>Para recuperar la contraseña enviamos un enlace a tu correo mediante Gmail de Google. Guardamos únicamente el hash del token, válido por 30 minutos. Al cambiar la contraseña se eliminan los enlaces pendientes y se revocan las sesiones. En producción, los datos y las fotos se alojan en PostgreSQL del proveedor configurado por el responsable.</p><p>Al abrir WhatsApp sales del directorio y se aplican las condiciones de ese servicio. Conservamos el contenido mientras la cuenta está activa o sea necesario para resolver un reporte. Puedes solicitar acceso, corrección o supresión a través del canal indicado. Versión 1.1.</p>';
 }
 async function api(path,method='GET',body){
  let res;
@@ -100,7 +101,11 @@ async function catalog(page,id,sequence){
  currentItems=result.items;currentParams=params;
  const items=result.items;
  const title={catalog:'Explorar',academic:'Espacio académico',favorites:'Mis favoritos',mine:'Mis publicaciones',shop:shop?.name}[page];
- let html=heading(title,page==='shop'?shop.campus:page==='catalog'?'Directorio universitario':'Emprende U');
+ let html;
+ if(page==='shop'){
+  const initial=escape((shop.name||'E').trim().charAt(0).toUpperCase());
+  html='<div class="shop-head">'+(shop.avatar?'<img class="shop-avatar" src="'+shopAvatarURL(id)+'" alt="Foto de '+escape(shop.name)+'">':'<span class="shop-avatar placeholder" aria-hidden="true">'+initial+'</span>')+'<div>'+heading(shop.name,shop.campus)+'</div></div>';
+ }else html=heading(title,page==='catalog'?'Directorio universitario':'Emprende U');
  if(page==='mine')html+=link('#edit','Crear publicación','primary');
  if(scoped){
    html+='<form class="filters" data-form="search"><label class="search"><input name="q" type="search" maxlength="120" aria-label="Buscar publicaciones" placeholder="'+(page==='academic'?'Buscar por materia…':'Buscar en el campus…')+'" value="'+escape(filter.q)+'"><button aria-label="Buscar">'+icon('search')+'<span>Buscar</span></button></label><button type="button" class="circle" data-act="filters" aria-label="Filtrar por universidad o disponibilidad">'+icon('filter')+'<span>Filtros</span></button></form>';
@@ -142,9 +147,22 @@ function offerForm(i={}){
 async function account(){
  if(!boot.user)return authPage();
  const u=boot.user;
- return heading(u.name,'Mi cuenta')+'<p>'+escape(u.email)+'</p><p class="muted">'+escape(boot.universities.find(v=>v.id===u.university)?.name)+' · '+escape(u.role)+'</p><div class="section-links">'+
- (u.role==='vendedor'?link('#mine','Mis publicaciones','')+link('#edit','Crear publicación',''):'')+(u.role==='admin'?link('#admin','Administración',''):'')+
- link('#favorites','Favoritos','')+link('#notices','Avisos de disponibilidad','')+'</div>'+legalLinks()+button('logout','Cerrar sesión');
+ const campus=boot.universities.find(v=>v.id===u.university)?.name||'Universidad';
+ const role=({comprador:'Comprador',vendedor:'Vendedor',admin:'Administrador'})[u.role]||u.role;
+ const initial=escape((u.name||'U').trim().charAt(0).toUpperCase());
+ const avatar=u.avatar?'<img src="/api/profile/avatar" alt="Foto de perfil de '+escape(u.name)+'">':'<span class="profile-initial" aria-hidden="true">'+initial+'</span>';
+ const tiles=[
+  u.role==='vendedor'?['#mine','Mis publicaciones','bag','Gestiona tus ofertas']:null,
+  u.role==='vendedor'?['#edit','Crear publicación','plus','Publica algo nuevo']:null,
+  u.role==='admin'?['#admin','Administración','user','Revisa reportes']:null,
+  ['#favorites','Favoritos','heart','Lo que guardaste'],
+  ['#notices','Avisos','bell','Reposiciones disponibles']
+ ].filter(Boolean);
+ return '<section class="profile-hero"><div class="profile-avatar">'+avatar+'</div><div class="profile-copy"><span class="profile-role">'+escape(role)+'</span><h1>'+escape(u.name)+'</h1><p>'+escape(u.email)+'</p><p class="profile-campus">'+escape(campus)+'</p></div></section>'+
+ '<section class="profile-panel"><div class="profile-panel-head"><div><small class="eyebrow">Imagen personal</small><h2>Tu foto de perfil</h2><p class="muted">'+(u.avatar?'Cámbiala cuando quieras.':'Añade una foto para que tu cuenta se vea más cercana.')+'</p></div></div>'+
+ form('avatar','<label class="avatar-picker">'+icon('plus')+'<span class="avatar-picker-text">'+(u.avatar?'Elegir otra foto':'Elegir una foto')+'</span><input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label>'+
+ '<div class="row"><button type="submit" class="primary">Guardar foto</button>'+(u.avatar?button('removeAvatar','Quitar foto','','plain'):'')+'</div><small class="muted">JPG, PNG o WebP. Se recorta en cuadrado y se optimiza automáticamente.</small>')+
+ '</section><h2 class="subhead">Tu actividad</h2><div class="account-grid">'+tiles.map(([href,title,symbol,copy])=>'<a class="account-tile" href="'+href+'"><span class="account-icon">'+icon(symbol)+'</span><strong>'+escape(title)+'</strong><small>'+escape(copy)+'</small></a>').join('')+'</div>'+legalLinks()+button('logout','Cerrar sesión');
 }
 async function admin(){
  const reports=await api('admin');
@@ -235,14 +253,28 @@ document.addEventListener('change',event=>{
   const academic=boot.categories.slice(-2).includes(f.category.value);
   f.querySelector('#academicFields').hidden=!academic;f.subject.required=academic;
  }
+ if(event.target.name==='photo'&&f.dataset.form==='avatar'){
+  const file=event.target.files?.[0];
+  const text=f.querySelector('.avatar-picker-text');
+  if(text)text.textContent=file?'Listo: '+file.name:'Elegir una foto';
+  if(file){
+   const box=document.querySelector('.profile-avatar');
+   if(box){
+    const url=URL.createObjectURL(file),img=new Image();
+    img.alt='Vista previa de la foto de perfil';
+    img.onload=()=>URL.revokeObjectURL(url);
+    img.src=url;box.replaceChildren(img);
+   }
+  }
+ }
 });
-async function encodePhoto(file){
+async function encodePhoto(file,max=1280){
  if(!file?.size)return '';
  if(file.size>16*1024*1024)throw Error('Selecciona una foto de hasta 16 MB.');
  const url=URL.createObjectURL(file);
  try{
   const img=new Image();img.src=url;await img.decode();
-  const scale=Math.min(1,1280/Math.max(img.width,img.height));
+  const scale=Math.min(1,max/Math.max(img.width,img.height));
   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
   return canvas.toDataURL('image/jpeg',.83).split(',')[1];
@@ -272,6 +304,11 @@ document.addEventListener('submit',event=>{
   if(kind==='login'||kind==='signup'){
    if(kind==='signup'){d.university=Number(d.university);d.accepted=!!d.accepted;d.phone=d.phone||'';}
     await api(kind,'POST',d);toast(kind==='signup'?'Cuenta creada correctamente.':'Sesión iniciada.');const dest=afterLogin;afterLogin='#account';return go(dest);
+  }
+  if(kind==='avatar'){
+   if(!(d.photo instanceof File)||!d.photo.size)throw Error('Selecciona una foto de perfil antes de guardar.');
+   const photo=await encodePhoto(d.photo,512);
+   await api('profile/avatar','PUT',{photo});toast('Foto de perfil actualizada.');return render();
   }
   if(kind==='offer'){
    d.price=Number(d.price);d.stock=!!d.stock;d.photo=await encodePhoto(d.photo);
@@ -312,6 +349,7 @@ document.addEventListener('click',event=>{
   if(act==='confirmDelete'){await api(base,'DELETE');toast('Publicación eliminada.');return go('#mine');}
   if(act==='decision'||act==='moderate'){await api('admin/reports/'+id,'PUT',{decision:value});return render();}
   if(act==='read'){await api('notices/read','POST');return render();}
+  if(act==='removeAvatar'){await api('profile/avatar','DELETE');toast('Foto de perfil eliminada.');return render();}
   if(act==='logout'){await api('logout','POST');afterLogin='#account';toast('Sesión cerrada.');return go('#catalog');}
  });
 });

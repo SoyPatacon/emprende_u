@@ -6,12 +6,12 @@ Directorio móvil de emprendimientos universitarios. Desde el catálogo se puede
 
 ## Funciones
 
-- **Cuentas con rol.** Comprador, vendedor y administrador. El vendedor indica su universidad y un WhatsApp con indicativo internacional; el nombre elegido identifica su emprendimiento en el catálogo.
+- **Cuentas con rol.** Comprador, vendedor y administrador. Cada cuenta puede subir una foto de perfil opcional; la del vendedor también aparece en el perfil público de su emprendimiento. El vendedor indica su universidad y un WhatsApp con indicativo internacional; el nombre elegido identifica su emprendimiento en el catálogo.
 - **Publicaciones.** Cada oferta tiene foto, categoría, precio y descripción. Las categorías **Tutorías** y **Trabajos universitarios** piden además materia, modalidad y unidad de tarifa.
 - **Gestión propia.** Desde **Mis publicaciones** el vendedor edita, pausa, elimina o cambia el stock con un toque.
 - **Búsqueda y filtros.** Búsqueda por texto, categorías y filtros por universidad.
 - **Contacto por WhatsApp.** El botón de la ficha abre WhatsApp con el número del vendedor. El teléfono no aparece en el catálogo y solo se entrega a usuarios con sesión.
-- **Perfil del emprendimiento.** Reúne sus publicaciones y las reseñas recibidas.
+- **Perfil del emprendimiento.** Reúne su foto, sus publicaciones y las reseñas recibidas.
 - **Favoritos y reseñas.** Los compradores guardan ofertas y escriben reseñas.
 - **Avisos de reposición.** Cuando una oferta agotada vuelve a estar disponible, quienes la tenían en favoritos reciben un aviso en la campana. Son notificaciones dentro de la aplicación, consultadas al abrir la bandeja; no se usan servicios push.
 - **Moderación.** Los compradores reportan publicaciones y el administrador resuelve los reportes en **Cuenta → Administración**.

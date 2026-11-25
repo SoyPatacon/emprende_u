@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 *.pem
+*.key
+*.pfx
 *.p8
 *.cer
 secrets.json
@@ -10,6 +12,9 @@ secrets.yaml
 secrets.yml
 secrets.toml
 secrets.ini
+client_secret*.json
+credentials.json
+token.json
 keystore.properties
 google-services.json
 GoogleService-Info.plist
@@ -36,6 +41,11 @@ htmlcov/
 # --- Datos locales ---
 data/
 *.sqlite3*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.dump
 
 # --- Android / Gradle ---
 .gradle/

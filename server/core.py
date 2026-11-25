@@ -53,6 +53,14 @@ def initialize():
     with db() as c:
         schema = "schema.postgres.sql" if os.getenv("DATABASE_URL") else "schema.sql"
         c.executescript((ROOT / "server" / schema).read_text())
+        # Existing installations predate profile photos; add the column once.
+        if os.getenv("DATABASE_URL"):
+            exists = c.execute("""SELECT 1 FROM information_schema.columns
+                WHERE table_schema=current_schema() AND table_name='users' AND column_name='avatar'""").fetchone()
+            if not exists:
+                c.execute("ALTER TABLE users ADD COLUMN avatar BYTEA")
+        elif "avatar" not in [row[1] for row in c.execute("PRAGMA table_info(users)")]:
+            c.execute("ALTER TABLE users ADD COLUMN avatar BLOB")
         for name in ["Universidad de los Llanos", "Universidad Cooperativa", "Universidad Santo Tomás"]:
             c.execute("INSERT OR IGNORE INTO universities(name,city) VALUES(?,?)", (name, "Villavicencio"))
 
@@ -72,7 +80,8 @@ def digest(text):
 
 
 def session(c, request, roles=(), required=True):
-    user = c.execute("""SELECT u.id,u.name,u.role,u.email,u.university,u.phone FROM sessions s
+    user = c.execute("""SELECT u.id,u.name,u.role,u.email,u.university,u.phone,
+        CASE WHEN u.avatar IS NULL THEN 0 ELSE 1 END AS avatar FROM sessions s
         JOIN users u ON u.id=s.user WHERE s.token=? AND s.expires>unixepoch()""",
         (digest(request.cookies.get("eu_session", "")),)).fetchone()
     if required and not user:
@@ -93,7 +102,7 @@ def listing(c, item, user=None, owner=False):
     return dict(row)
 
 
-def photo(value):
+def photo(value, size=1400, square=False):
     if not value or len(value) > 2800000:
         raise HTTPException(422, "Selecciona una imagen de hasta 2 MB.")
     try:
@@ -102,7 +111,10 @@ def photo(value):
             if image.format not in ("JPEG", "PNG", "WEBP") or image.width*image.height > 16000000:
                 raise ValueError()
             image = ImageOps.exif_transpose(image).convert("RGB")
-            image.thumbnail((1400,1400))
+            if square:
+                image = ImageOps.fit(image, (size, size), method=Image.Resampling.LANCZOS)
+            else:
+                image.thumbnail((size, size))
             output = io.BytesIO()
             image.save(output, "WEBP", quality=85)
             return output.getvalue()

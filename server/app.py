@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
 from .core import CATEGORIES, COLUMNS, JOIN, ROOT, VERSION, IntegrityError, db, digest, initialize, listing, matches, password_hash, photo, session
-from .models import Decision, Favorite, Login, Offer, Report, Review, Signup, Status, University, ForgotPassword, ResetPassword
+from .models import Avatar, Decision, Favorite, Login, Offer, Report, Review, Signup, Status, University, ForgotPassword, ResetPassword
 from .mail import send_reset, mail_ready
 from dotenv import load_dotenv
 
@@ -127,6 +127,29 @@ def logout(request:Request,response:Response):
     with db() as c:
         c.execute("DELETE FROM sessions WHERE token=?",(digest(request.cookies.get("eu_session","")),))
     response.delete_cookie("eu_session")
+    return {"ok":True}
+
+@app.get("/api/profile/avatar")
+def profile_avatar(request:Request):
+    with db() as c:
+        user=session(c,request)
+        row=c.execute("SELECT avatar FROM users WHERE id=?",(user["id"],)).fetchone()
+        if not row or row["avatar"] is None:
+            raise HTTPException(404,"Sin foto de perfil.")
+        return Response(row["avatar"],media_type="image/webp",headers={"Cache-Control":"no-store"})
+
+@app.put("/api/profile/avatar")
+def update_avatar(data:Avatar,request:Request):
+    with db() as c:
+        user=session(c,request)
+        c.execute("UPDATE users SET avatar=? WHERE id=?",(photo(data.photo,512,True),user["id"]))
+    return {"ok":True}
+
+@app.delete("/api/profile/avatar")
+def remove_avatar(request:Request):
+    with db() as c:
+        user=session(c,request)
+        c.execute("UPDATE users SET avatar=NULL WHERE id=?",(user["id"],))
     return {"ok":True}
 
 @app.post("/api/password/forgot")
@@ -277,12 +300,22 @@ def report(item:int,data:Report,request:Request):
 @app.get("/api/shops/{seller}")
 def shop(seller:int):
     with db() as c:
-        row=c.execute("""SELECT u.name,v.name AS campus,u.demo FROM users u JOIN universities v ON v.id=u.university
+        row=c.execute("""SELECT u.name,v.name AS campus,u.demo,
+                        CASE WHEN u.avatar IS NULL THEN 0 ELSE 1 END AS avatar
+                        FROM users u JOIN universities v ON v.id=u.university
                         WHERE u.id=? AND u.role='vendedor'""",(seller,)).fetchone()
         if not row:
             raise HTTPException(404,"Emprendimiento no encontrado.")
         return {**dict(row),"reviews":[dict(r) for r in c.execute("""SELECT u.name,r.stars,r.body FROM reviews r JOIN users u ON u.id=r.user
                     WHERE r.seller=? ORDER BY r.rowid DESC""",(seller,))]}
+
+@app.get("/api/shops/{seller}/avatar")
+def shop_avatar(seller:int):
+    with db() as c:
+        row=c.execute("SELECT avatar FROM users WHERE id=? AND role='vendedor' AND avatar IS NOT NULL",(seller,)).fetchone()
+        if not row:
+            raise HTTPException(404,"Sin foto de perfil.")
+        return Response(row["avatar"],media_type="image/webp",headers={"Cache-Control":"no-store"})
 
 @app.put("/api/shops/{seller}/review")
 def review(seller:int,data:Review,request:Request):

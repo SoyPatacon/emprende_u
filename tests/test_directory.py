@@ -1,5 +1,6 @@
 """Integration tests use a temporary SQLite file and independent HTTPS sessions."""
 import base64
+import io
 import os
 import tempfile
 import unittest
@@ -9,6 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from PIL import Image
+
 from server.app import app
 from server.core import CATEGORIES, ROOT, db, initialize
 
@@ -126,6 +129,36 @@ class DirectoryTests(unittest.TestCase):
         self.seller.patch(self.url,json={"field":"paused","value":False})
         self.assertEqual(self.guest.get(self.url).status_code,404)
         self.assertEqual(self.seller.get(self.url).json()["hidden"],1)
+
+    def test_profile_photos_for_buyers_and_sellers(self):
+        photo=base64.b64encode((ROOT/"web/assets/sample5.webp").read_bytes()).decode()
+        seller=self.guest.get(self.url).json()["seller"]
+        buyer_id=self.buyer.get("/api/bootstrap").json()["user"]["id"]
+        self.assertEqual(self.guest.get("/api/profile/avatar").status_code,401)
+        self.assertEqual(self.buyer.get("/api/profile/avatar").status_code,404)
+        self.assertEqual(self.guest.get(f"/api/shops/{seller}/avatar").status_code,404)
+        self.assertEqual(self.guest.get(f"/api/shops/{seller}").json()["avatar"],0)
+        self.assertEqual(self.buyer.put("/api/profile/avatar",json={"photo":photo}).status_code,200)
+        self.assertEqual(self.buyer.get("/api/bootstrap").json()["user"]["avatar"],1)
+        avatar=self.buyer.get("/api/profile/avatar")
+        self.assertEqual(avatar.status_code,200)
+        self.assertEqual(avatar.headers["content-type"],"image/webp")
+        with Image.open(io.BytesIO(avatar.content)) as image:
+            self.assertEqual(image.size,(512,512))
+        self.assertEqual(self.guest.get("/api/profile/avatar").status_code,401)
+        self.assertEqual(self.guest.get(f"/api/shops/{buyer_id}/avatar").status_code,404)
+        self.assertEqual(self.seller.put("/api/profile/avatar",json={"photo":photo}).status_code,200)
+        self.assertEqual(self.seller.get("/api/bootstrap").json()["user"]["avatar"],1)
+        self.assertEqual(self.guest.get(f"/api/shops/{seller}/avatar").status_code,200)
+        self.assertEqual(self.guest.get(f"/api/shops/{seller}").json()["avatar"],1)
+        self.assertEqual(self.seller.delete("/api/profile/avatar").status_code,200)
+        self.assertEqual(self.seller.get("/api/profile/avatar").status_code,404)
+        self.assertEqual(self.seller.get("/api/bootstrap").json()["user"]["avatar"],0)
+        self.assertEqual(self.guest.get(f"/api/shops/{seller}/avatar").status_code,404)
+        self.assertEqual(self.guest.get(f"/api/shops/{seller}").json()["avatar"],0)
+        for bad in ["", "no es una imagen"]:
+            self.assertEqual(self.buyer.put("/api/profile/avatar",json={"photo":bad}).status_code,422)
+        self.assertEqual(self.guest.put("/api/profile/avatar",json={"photo":photo}).status_code,401)
 
     def test_rejects_invalid_data_and_cross_origin_forms(self):
         self.assertEqual(self.seller.post("/api/listings",json={**self.offer,"subject":""}).status_code,422)
