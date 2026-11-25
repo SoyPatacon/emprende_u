@@ -1,6 +1,5 @@
 import os
 import secrets
-import sqlite3
 import time
 from contextlib import asynccontextmanager
 
@@ -10,8 +9,12 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import Headers
 
-from .core import CATEGORIES, COLUMNS, JOIN, ROOT, VERSION, db, digest, initialize, listing, matches, password_hash, photo, session
-from .models import Decision, Favorite, Login, Offer, Report, Review, Signup, Status, University
+from .core import CATEGORIES, COLUMNS, JOIN, ROOT, VERSION, IntegrityError, db, digest, initialize, listing, matches, password_hash, photo, session
+from .models import Decision, Favorite, Login, Offer, Report, Review, Signup, Status, University, ForgotPassword, ResetPassword
+from .mail import send_reset, mail_ready
+from dotenv import load_dotenv
+
+load_dotenv(ROOT / '.env')
 
 @asynccontextmanager
 async def lifespan(app):
@@ -70,13 +73,16 @@ async def invalid(request,exc):
 
 def throttle(request, email):
     peer = request.client.host if request.client else "local"
+    blocked = False
     with db() as c:
         c.execute("DELETE FROM attempts WHERE until<=unixepoch()")
         for key, cap in [(digest("ip:"+peer),60),(digest("mail:"+email.casefold()),12)]:
             c.execute("""INSERT INTO attempts VALUES(?,1,unixepoch()+600)
                 ON CONFLICT(key) DO UPDATE SET count=count+1""",(key,))
             if c.execute("SELECT count FROM attempts WHERE key=?",(key,)).fetchone()[0]>cap:
-                raise HTTPException(429,"Demasiados intentos. Inténtalo en diez minutos.")
+                blocked = True
+    if blocked:
+        raise HTTPException(429,"Demasiados intentos. Inténtalo en diez minutos.")
 
 def start_session(c, uid, response):
     token=secrets.token_urlsafe(32)
@@ -100,7 +106,7 @@ def signup(data:Signup,request:Request,response:Response):
         try:
             uid=c.execute("""INSERT INTO users(name,email,password,role,university,phone,accepted)
                 VALUES(?,?,?,?,?,?,?)""",(data.name,data.email.casefold(),password_hash(data.password),data.role,data.university,data.phone,VERSION)).lastrowid
-        except sqlite3.IntegrityError:
+        except IntegrityError:
             raise HTTPException(409,"No se pudo registrar esta cuenta.")
         start_session(c,uid,response)
     return {"ok":True}
@@ -120,6 +126,34 @@ def login(data:Login,request:Request,response:Response):
 def logout(request:Request,response:Response):
     with db() as c:
         c.execute("DELETE FROM sessions WHERE token=?",(digest(request.cookies.get("eu_session","")),))
+    response.delete_cookie("eu_session")
+    return {"ok":True}
+
+@app.post("/api/password/forgot")
+def forgot_password(data:ForgotPassword, request:Request):
+    throttle(request, data.email)
+    if not mail_ready():
+        raise HTTPException(503, "La recuperación por correo aún no está configurada. Contacta al responsable de la app.")
+    with db() as c:
+        user = c.execute("SELECT id FROM users WHERE email=? AND demo=0", (data.email.casefold(),)).fetchone()
+        if user:
+            token = secrets.token_urlsafe(32)
+            c.execute("DELETE FROM password_resets WHERE expires<=unixepoch()")
+            c.execute("INSERT INTO password_resets VALUES(?,?,?)", (digest(token), user["id"], int(time.time())+1800))
+            send_reset(data.email, token)
+    return {"message":"Si el correo está registrado, recibirás un enlace válido por 30 minutos. Revisa también Spam."}
+
+@app.post("/api/password/reset")
+def reset_password(data:ResetPassword, request:Request, response:Response):
+    throttle(request, "reset:" + digest(data.token))
+    hashed = password_hash(data.password)
+    with db() as c:
+        row = c.execute("DELETE FROM password_resets WHERE token=? AND expires>unixepoch() RETURNING user", (digest(data.token),)).fetchone()
+        if not row:
+            raise HTTPException(400, "El enlace venció o ya fue utilizado. Solicita uno nuevo.")
+        c.execute("UPDATE users SET password=? WHERE id=?", (hashed,row["user"]))
+        c.execute("DELETE FROM sessions WHERE user=?", (row["user"],))
+        c.execute("DELETE FROM password_resets WHERE user=?", (row["user"],))
     response.delete_cookie("eu_session")
     return {"ok":True}
 
@@ -256,7 +290,7 @@ def review(seller:int,data:Review,request:Request):
         user=session(c,request)
         if seller==user["id"] or not c.execute("SELECT id FROM users WHERE id=? AND role='vendedor'",(seller,)).fetchone():
             raise HTTPException(422,"Elige otro emprendimiento para reseñar.")
-        c.execute("""INSERT INTO reviews VALUES(?,?,?,?) ON CONFLICT(user,seller) DO UPDATE SET stars=excluded.stars,body=excluded.body""",
+        c.execute("""INSERT INTO reviews(user,seller,stars,body) VALUES(?,?,?,?) ON CONFLICT(user,seller) DO UPDATE SET stars=excluded.stars,body=excluded.body""",
                   (user["id"],seller,data.stars,data.body))
     return {"ok":True}
 
@@ -301,7 +335,7 @@ def university(data:University,request:Request):
         session(c,request,("admin",))
         try:
             c.execute("INSERT INTO universities(name,city) VALUES(?,?)",(data.name,data.city))
-        except sqlite3.IntegrityError:
+        except IntegrityError:
             raise HTTPException(409,"Esta universidad ya está registrada.")
     return {"ok":True}
 

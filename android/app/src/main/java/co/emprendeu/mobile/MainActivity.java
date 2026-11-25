@@ -8,6 +8,10 @@ import android.content.ActivityNotFoundException;
 import android.net.Uri;
 import android.webkit.*;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.graphics.Color;
 import android.widget.Toast;
 import android.annotation.SuppressLint;
 import java.net.URI;
@@ -18,7 +22,7 @@ public final class MainActivity extends Activity {
     private final URI origin = URI.create(BuildConfig.ORIGIN);
 
     private boolean isApp(Uri url) {
-        return "https".equals(url.getScheme()) && origin.getHost().equalsIgnoreCase(url.getHost())
+        return origin.getScheme().equals(url.getScheme()) && origin.getHost().equalsIgnoreCase(url.getHost())
             && origin.getPort()==url.getPort() && url.getUserInfo()==null;
     }
 
@@ -26,14 +30,33 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        setContentView(web);
-        if (android.os.Build.VERSION.SDK_INT >= 35) {
-            web.setOnApplyWindowInsetsListener((v,insets)->{
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        // Inset the native container, not WebView's internal scrolling surface:
+        // CSS position:fixed must use a viewport above the system navigation bar.
+        FrameLayout container = new FrameLayout(this);
+        container.setBackgroundColor(Color.WHITE);
+        container.addView(web, new FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            container.setOnApplyWindowInsetsListener((v,insets)->{
                 android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
                 return WindowInsets.CONSUMED;
             });
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         }
+        getWindow().setStatusBarColor(Color.WHITE);
+        getWindow().setNavigationBarColor(Color.WHITE);
+        setContentView(container);
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            getWindow().getInsetsController().setSystemBarsAppearance(
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+        }
+        container.requestApplyInsets();
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);

@@ -12,7 +12,7 @@ const paths = {
  back:'M19 12H5m6-6-6 6 6 6', plus:'M12 4v16M4 12h16',bag:'M4 8h16l1 13H3z M8 8V6a4 4 0 0 1 8 0v2'
 };
 const icon = name => '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
-document.querySelector('.bell').innerHTML=icon('bell');
+document.querySelector('.bell').innerHTML=icon('bell')+'<span>Avisos</span>';
 const escape = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = value => new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(value);
 const rate = item => money(item.price)+(item.unit?' / '+escape(item.unit):'');
@@ -28,8 +28,17 @@ const options = (items,value)=>items.map(([v,l])=>'<option value="'+escape(v)+'"
 const select = (key,label,items,value)=>'<label>'+label+'<select name="'+key+'">'+options(items,value)+'</select></label>';
 const check = (key,label,checked=false)=>'<label class="check"><input type="checkbox" name="'+key+'" '+(checked?'checked':'')+'>'+label+'</label>';
 const submit = label=>'<button type="submit" class="primary">'+escape(label)+'</button>';
-const form = (kind,content,id=0)=>'<form class="form" data-form="'+kind+'" data-id="'+Number(id)+'">'+content+'<p class="form-error" aria-live="polite"></p></form>';
-const skeleton = '<div aria-label="Cargando contenido" role="status"><div class="skeleton title"></div><div class="grid"><div class="skeleton"></div><div class="skeleton"></div></div></div>';
+const form = (kind,content,id=0)=>'<form class="form" data-form="'+kind+'" data-id="'+Number(id)+'" novalidate>'+content+'<p class="form-error" role="status" aria-live="polite"></p></form>';
+function skeleton(page){
+ const line='<div class="skeleton sk-line"></div>', field='<div class="sk-field">'+line+'<div class="skeleton sk-input"></div></div>';
+ const cards='<div class="grid">'+Array.from({length:4},()=>'<div><div class="skeleton thumb"></div><div class="card-copy">'+line+line+line+'</div></div>').join('')+'</div>';
+ const title='<div class="page-heading">'+line+'<div class="skeleton title"></div></div>';
+ let body;
+ if(page==='detail')body='<div class="detail-layout"><div class="skeleton detail-photo"></div><div class="stack">'+title+line+line+field+field+'</div></div>';
+ else if(['catalog','academic','favorites','mine','shop'].includes(page))body=title+(['catalog','academic'].includes(page)?'<div class="skeleton sk-input"></div><div class="sk-chips">'+line+line+line+'</div>':'')+(page==='catalog'?'<div class="skeleton hero"></div>':'')+'<div class="subhead">'+line+'</div>'+cards;
+ else body='<div class="narrow">'+title+'<div class="stack">'+field.repeat(page==='signup'?6:page==='edit'?7:3)+'</div></div>';
+ return '<div role="status" aria-label="Cargando sección"><span class="sr-only">Cargando sección…</span><div aria-hidden="true">'+body+'</div></div>';
+}
 let boot, epoch=0, filter={q:'',category:'',university:'',stock:false}, timer, afterLogin='#account';
 let currentItems=[], currentParams;
 const route=()=>(location.hash.slice(1)||'catalog').split('/');
@@ -38,21 +47,30 @@ function toast(msg){const node=document.querySelector('#message');node.textConte
 function show(html){dialogBody.innerHTML=html;if(!dialog.open)dialog.showModal();}
 function legalText(kind){
  const operator=escape(boot.operator||'Operador pendiente de identificación'), contact=escape(boot.privacy_email||'Canal de consultas pendiente de configuración');
- return kind==='terms'?'<h2>Términos y condiciones</h2><p>Emprende U conecta emprendimientos y personas de la comunidad universitaria. El vendedor responde por la descripción, precio y disponibilidad de sus ofertas. La entrega y el pago se acuerdan directamente entre las partes.</p><p>Publica únicamente fotos que tengas derecho a compartir. Se prohíben suplantaciones, fraude, contenido ofensivo y servicios que vulneren la integridad académica. Puedes reportar una publicación desde su ficha. Administración puede ocultarla tras revisar el reporte.</p><p>Responsable: '+operator+'. Contacto: '+contact+'. Versión 1.0.</p>':
- '<h2>Política de privacidad</h2><p>Responsable: '+operator+'. Canal de consultas, correcciones y solicitudes de eliminación: '+contact+'.</p><p>Usamos nombre, correo, universidad y contraseña protegida para gestionar la cuenta. Las publicaciones, el nombre del emprendimiento, su universidad y las reseñas son públicos. Solo quienes inician sesión pueden consultar el WhatsApp de un vendedor.</p><p>Guardamos favoritos para generar avisos de disponibilidad. Registramos reportes para moderación e intentos de acceso temporalmente para limitar abusos. La cookie de sesión caduca a los siete días. Cerrar sesión la revoca.</p><p>Al abrir WhatsApp sales del directorio y se aplican las condiciones de ese servicio. Conservamos el contenido mientras la cuenta está activa o sea necesario para resolver un reporte. Puedes solicitar acceso, corrección o supresión a través del canal indicado. Versión 1.0.</p>';
+  return kind==='terms'?'<h2>Términos y condiciones</h2><p>Emprende U conecta emprendimientos y personas de la comunidad universitaria. El vendedor responde por la descripción, precio y disponibilidad de sus ofertas. La entrega y el pago se acuerdan directamente entre las partes.</p><p>Publica únicamente fotos que tengas derecho a compartir. Se prohíben suplantaciones, fraude, contenido ofensivo y servicios que vulneren la integridad académica. Puedes reportar una publicación desde su ficha. Administración puede ocultarla tras revisar el reporte.</p><p>Responsable: '+operator+'. Contacto: '+contact+'. Versión 1.1.</p>':
+  '<h2>Política de privacidad</h2><p>Responsable: '+operator+'. Canal de consultas, correcciones y solicitudes de eliminación: '+contact+'.</p><p>Usamos nombre, correo, universidad y contraseña protegida para gestionar la cuenta. Las publicaciones, el nombre del emprendimiento, su universidad y las reseñas son públicos. Solo quienes inician sesión pueden consultar el WhatsApp de un vendedor.</p><p>Guardamos favoritos para generar avisos de disponibilidad. Registramos reportes para moderación e intentos de acceso temporalmente para limitar abusos. La cookie de sesión caduca a los siete días. Cerrar sesión la revoca.</p><p>Para recuperar la contraseña enviamos un enlace a tu correo mediante Gmail de Google. Guardamos únicamente el hash del token, válido por 30 minutos. Al cambiar la contraseña se eliminan los enlaces pendientes y se revocan las sesiones. En producción, los datos y las fotos se alojan en PostgreSQL del proveedor configurado por el responsable.</p><p>Al abrir WhatsApp sales del directorio y se aplican las condiciones de ese servicio. Conservamos el contenido mientras la cuenta está activa o sea necesario para resolver un reporte. Puedes solicitar acceso, corrección o supresión a través del canal indicado. Versión 1.1.</p>';
 }
 async function api(path,method='GET',body){
- const res=await fetch('/api/'+path,{method,credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-Emprende-Action':'1'},body:body===undefined?undefined:JSON.stringify(body)});
+ let res;
+ try{res=await fetch('/api/'+path,{method,signal:AbortSignal.timeout(60000),credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-Emprende-Action':'1'},body:body===undefined?undefined:JSON.stringify(body)});}
+ catch(e){throw Error(e.name==='TimeoutError'?'El servidor tarda en responder. Reintenta en unos segundos.':'Sin conexión con el servidor. Revisa tu internet y vuelve a intentarlo.');}
  const data=await res.json().catch(()=>({}));
  if(!res.ok)throw new Error(data.detail||'No se pudo completar la solicitud.');
  return data;
 }
 function navigation(page){
- const group={detail:'catalog',shop:'catalog',login:'account',signup:'account',edit:'account',mine:'account',admin:'account',terms:'account',privacy:'account',notices:'account'}[page]||page;
+ const group={detail:'catalog',shop:'catalog',login:'account',signup:'account',forgot:'account',reset:'account',edit:'account',mine:'account',admin:'account',terms:'account',privacy:'account',notices:'account'}[page]||page;
+ document.querySelector('.bell').toggleAttribute('aria-current',page==='notices');
+ if(page==='notices')document.querySelector('.bell').setAttribute('aria-current','page');
  const nav=[['catalog','Explorar','home'],['academic','Académico','book'],['favorites','Favoritos','heart'],['account','Cuenta','user']];
  document.querySelector('nav').innerHTML=nav.map(([key,title,symbol])=>'<a class="navlink" href="#'+key+'" '+(group===key?'aria-current="page"':'')+'><span>'+icon(symbol)+'</span>'+title+'</a>').join('');
 }
 const uniOptions=()=>boot.universities.map(u=>[u.id,u.name+' · '+u.city]);
+function applyUniversityTheme(university=boot?.user?.university||filter.university){
+ const name=boot?.universities.find(u=>String(u.id)===String(university))?.name||'';
+ const normalized=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ document.documentElement.dataset.university=normalized.includes('llanos')?'llanos':normalized.includes('cooperativa')?'cooperativa':normalized.includes('santo tomas')?'santo-tomas':'neutral';
+}
 function card(item){
  return '<a class="card" href="#detail/'+item.id+'"><div class="thumb"><img loading="lazy" src="'+imageURL(item.id)+'" alt=""><span class="availability">'+(item.hidden?'Moderada':item.paused?'En pausa':item.stock?'Disponible':'Agotado')+'</span></div><div class="card-copy"><small>'+escape(item.category)+'</small><h3>'+escape(item.title)+'</h3><div class="money">'+rate(item)+'</div></div></a>';
 }
@@ -61,9 +79,12 @@ function authPage(register=false){
  (register?input('name','Nombre o nombre del emprendimiento','text','required minlength="2" maxlength="80" autocomplete="name"')+select('role','Usaré la app como',[['comprador','Comprador'],['vendedor','Vendedor']])+select('university','Universidad',uniOptions())+'<div id="phoneField" hidden>'+input('phone','WhatsApp con indicativo, solo dígitos','tel','pattern="[1-9][0-9]{7,14}" placeholder="Ej. 573001234567"')+'</div>':'')+
  input('email','Correo electrónico','email','required maxlength="254" autocomplete="email"')+input('password','Contraseña','password',register?'required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Mínimo 12 caracteres"':'required maxlength="128" autocomplete="current-password"')+
  (register?'<label class="check"><input required type="checkbox" name="accepted">Acepto los términos y la política de privacidad.</label>':'')+submit(register?'Crear cuenta':'Entrar'))+
- '<div class="row">'+(register?link('#login','Ya tengo cuenta','plain'):link('#signup','Crear una cuenta','plain'))+'</div>'+legalLinks()+'</div>';
+  '<div class="auth-links">'+(register?link('#login','Ya tengo cuenta','secondary'):link('#signup','Crear una cuenta','secondary')+link('#forgot','Olvidé mi contraseña','plain'))+'</div>'+legalLinks()+'</div>';
 }
-const legalLinks=()=>'<div class="row">'+button('terms','Términos y condiciones','','plain')+button('privacy','Política de privacidad','','plain')+'</div>';
+const legalLinks=()=>'<section class="legal-links" aria-label="Información legal">'+button('terms','Términos y condiciones','','plain')+button('privacy','Política de privacidad','','plain')+'</section>';
+function recoveryPage(reset){
+ return '<div class="narrow">'+back('#login','Volver a iniciar sesión')+heading(reset?'Nueva contraseña':'Recuperar contraseña')+'<p class="form-intro">'+(reset?'Elige una contraseña de al menos 12 caracteres. Al guardarla, se cerrarán tus sesiones anteriores.':'Escribe el correo de tu cuenta. Te enviaremos desde Gmail un enlace válido por 30 minutos.')+'</p>'+form(reset?'reset':'forgot',reset?input('password','Nueva contraseña','password','required minlength="12" maxlength="128" autocomplete="new-password"')+input('confirm','Confirmar contraseña','password','required minlength="12" maxlength="128" autocomplete="new-password"')+submit('Guardar nueva contraseña'):input('email','Correo de tu cuenta','email','required maxlength="254" autocomplete="email"')+submit('Enviar enlace de recuperación'))+legalLinks()+'</div>';
+}
 function gate(){afterLogin=location.hash||'#catalog';return heading('Accede a tu cuenta')+'<div class="stack narrow"><p>Inicia sesión para continuar.</p>'+link('#login','Iniciar sesión','primary')+link('#signup','Crear cuenta')+'</div>';}
 async function catalog(page,id,sequence){
  const scoped=['catalog','academic'].includes(page);
@@ -82,7 +103,7 @@ async function catalog(page,id,sequence){
  let html=heading(title,page==='shop'?shop.campus:page==='catalog'?'Directorio universitario':'Emprende U');
  if(page==='mine')html+=link('#edit','Crear publicación','primary');
  if(scoped){
-  html+='<form class="filters" data-form="search"><label class="search">'+icon('search')+'<input name="q" type="search" maxlength="120" aria-label="Buscar publicaciones" placeholder="'+(page==='academic'?'Buscar por materia…':'Buscar en el campus…')+'" value="'+escape(filter.q)+'"><button aria-label="Buscar">'+icon('arrow')+'</button></label><button type="button" class="circle" data-act="filters" aria-label="Filtrar por universidad o disponibilidad">'+icon('filter')+'</button></form>';
+   html+='<form class="filters" data-form="search"><label class="search"><input name="q" type="search" maxlength="120" aria-label="Buscar publicaciones" placeholder="'+(page==='academic'?'Buscar por materia…':'Buscar en el campus…')+'" value="'+escape(filter.q)+'"><button aria-label="Buscar">'+icon('search')+'<span>Buscar</span></button></label><button type="button" class="circle" data-act="filters" aria-label="Filtrar por universidad o disponibilidad">'+icon('filter')+'<span>Filtros</span></button></form>';
   const cats=page==='academic'?boot.categories.slice(-2):boot.categories;
   html+='<div class="chips">'+['',...cats].map(c=>button('category',c||'Todo','data-value="'+escape(c)+'" aria-pressed="'+(filter.category===c)+'"','chip '+(filter.category===c?'selected':''))).join('')+'</div>';
   if(Object.values(filter).some(Boolean))html+='<div class="row"><small>'+escape([filter.q,filter.category,boot.universities.find(u=>u.id===Number(filter.university))?.name,filter.stock?'Disponibles':''].filter(Boolean).join(' · '))+'</small>'+button('clear','Limpiar filtros','','plain')+'</div>';
@@ -108,7 +129,7 @@ async function detail(id){
  (i.subject?'<div class="panel"><strong>'+escape(i.subject)+'</strong><p>'+escape(i.mode)+' · Tarifa por '+escape(i.unit)+'</p></div>':'')+
  '<div class="space compact"><small>Emprendimiento'+(i.demo?' de muestra':'')+'</small>'+link('#shop/'+i.seller,i.shop,'textlink')+'<small>'+escape(i.campus)+'</small></div>'+
  button('contact',boot.user?'Escribir por WhatsApp':'Ingresa para contactar','data-id="'+id+'"','primary')+
- '<div class="row">'+button('favorite',i.favorite?'Quitar de favoritos':'Guardar en favoritos','data-id="'+id+'" data-value="'+(!i.favorite)+'"')+button('report','Reportar','data-id="'+id+'"','plain')+'</div>'+actions+'</div></div>';
+  '<div class="row">'+button('favorite',i.favorite?'Quitar de favoritos':'Guardar en favoritos','data-id="'+id+'" data-value="'+(!i.favorite)+'" aria-pressed="'+i.favorite+'"',i.favorite?'secondary saved':'secondary')+button('report','Reportar','data-id="'+id+'"','plain')+'</div>'+actions+'</div></div>';
 }
 function offerForm(i={}){
  const academic=boot.categories.slice(-2).includes(i.category);
@@ -133,11 +154,12 @@ async function render(){
  const sequence=++epoch;
  const [page,rawId]=route(), id=Number(rawId)||0;
  if(dialog.open)dialog.close();
- main.innerHTML=skeleton;
+  main.innerHTML=skeleton(page);main.setAttribute('aria-busy','true');
  window.scrollTo(0,0);navigation(page);
  try{
-  boot=await api('bootstrap');
-  if(epoch!==sequence)return;
+   boot=await api('bootstrap');
+   if(epoch!==sequence)return;
+   applyUniversityTheme();
   let html;
   if(!boot.user&&['favorites','mine','edit','admin','notices'].includes(page))html=gate();
   else if(['mine','edit'].includes(page)&&boot.user?.role!=='vendedor')html=empty('Esta sección es para vendedores.');
@@ -145,7 +167,8 @@ async function render(){
   else if(['catalog','academic','favorites','shop','mine'].includes(page))html=await catalog(page,id,sequence);
   else if(page==='detail')html=await detail(id);
   else if(page==='account')html=await account();
-  else if(['login','signup'].includes(page))html=authPage(page==='signup');
+   else if(['login','signup'].includes(page))html=authPage(page==='signup');
+   else if(['forgot','reset'].includes(page))html=recoveryPage(page==='reset');
   else if(page==='edit')html=offerForm(id?await api('listings/'+id):{});
   else if(page==='admin')html=await admin();
   else if(page==='notices'){
@@ -153,9 +176,13 @@ async function render(){
    html=heading('Avisos de disponibilidad')+(notices.length?notices.map(n=>'<a class="listrow" href="#detail/'+n.listing+'"><small>'+(n.seen?'Leído':'Nuevo')+' · '+escape(n.created)+' UTC</small><strong>'+escape(n.title)+'</strong><p>Volvió a estar disponible.</p></a>').join('')+button('read','Marcar como leídos'):empty('Aún no hay avisos','Guarda una publicación en favoritos para recibir aquí sus avisos de reposición.'));
   }else html=empty('Página no disponible');
   if(sequence!==epoch)return;
-  main.innerHTML='<div class="enter">'+html+'</div>';
+   main.innerHTML='<div class="enter">'+html+'</div>';
+   if(page==='signup')applyUniversityTheme(main.querySelector('[name="university"]').value);
+   main.querySelectorAll('#phoneField input').forEach(el=>el.disabled=true);
+   if(page==='edit')main.querySelector('[name="subject"]').required=!main.querySelector('#academicFields').hidden;
   main.focus({preventScroll:true});
- }catch(e){if(sequence===epoch)main.innerHTML=empty('No pudimos abrir esta sección',e.message)+button('retry','Reintentar')+back();}
+  }catch(e){if(sequence===epoch)main.innerHTML=empty('No pudimos abrir esta sección',e.message)+button('retry','Reintentar')+back();}
+  finally{if(sequence===epoch)main.removeAttribute('aria-busy');}
 }
 function needsLogin(){
  if(boot.user)return false;
@@ -163,14 +190,43 @@ function needsLogin(){
 }
 async function busy(node,work){
  if(node.disabled)return;
- node.disabled=true;node.setAttribute('aria-busy','true');
+  node.disabled=true;node.setAttribute('aria-busy','true');
+  const feedback=node.closest('form')?.querySelector('.form-error');
+  if(feedback){feedback.classList.remove('success');feedback.classList.add('pending');feedback.textContent='Procesando… Espera un momento.';}
  const status=document.createElement('span');status.className='spinner';status.setAttribute('aria-label','En curso');node.prepend(status);
  try{await work();}
  catch(e){const error=node.closest('form')?.querySelector('.form-error');if(error)error.textContent=e.message;else toast(e.message);}
- finally{node.disabled=false;node.removeAttribute('aria-busy');status.remove();}
+  finally{node.disabled=false;node.removeAttribute('aria-busy');status.remove();feedback?.classList.remove('pending');if(feedback?.textContent==='Procesando… Espera un momento.'){feedback.textContent='Listo.';feedback.classList.add('success');}}
 }
+let fieldNumber=0;
+function validateField(el){
+ if(!el.matches('input,select,textarea')||el.disabled||el.closest('[hidden]'))return true;
+ if(el.name==='confirm')el.setCustomValidity(el.value===el.form.elements.password.value?'':'Las contraseñas no coinciden.');
+ const label=el.closest('label');if(!label)return true;
+ let note=label.querySelector('.field-note');
+ if(!note){note=document.createElement('small');note.className='field-note';note.id='field-note-'+(++fieldNumber);label.append(note);el.setAttribute('aria-describedby',note.id);}
+ const valid=el.checkValidity(), filled=el.type==='checkbox'?el.checked:!!el.value;
+ el.classList.toggle('valid',valid&&filled);el.classList.toggle('invalid',!valid);
+ el.setAttribute('aria-invalid',String(!valid));
+ const v=el.validity;
+ let message='Revisa este dato.';
+ if(v.valueMissing)message=el.type==='checkbox'?'Acepta esta opción para continuar.':'Completa este campo.';
+ else if(v.typeMismatch)message='Escribe un correo válido, por ejemplo nombre@gmail.com.';
+ else if(v.tooShort)message='Escribe al menos '+el.minLength+' caracteres.';
+ else if(v.tooLong)message='Usa como máximo '+el.maxLength+' caracteres.';
+ else if(v.patternMismatch)message=el.name==='phone'?'Incluye el indicativo y entre 8 y 15 dígitos, sin espacios.':'Revisa el formato de este dato.';
+ else if(v.rangeUnderflow||v.rangeOverflow)message='El valor debe estar entre '+el.min+' y '+el.max+'.';
+ else if(v.stepMismatch)message='Escribe un número entero.';
+ else if(v.customError)message=el.validationMessage;
+ note.textContent=valid?(filled?'✓ Formato válido':'Opcional'):message;
+ note.classList.toggle('success',valid&&filled);
+ return valid;
+}
+document.addEventListener('focusout',e=>{if(e.target.closest('.form'))validateField(e.target);});
+document.addEventListener('input',e=>{if(e.target.closest('.form')){validateField(e.target);if(e.target.name==='password'&&e.target.form.elements.confirm?.value)validateField(e.target.form.elements.confirm);}});
 document.addEventListener('change',event=>{
- const f=event.target.form;if(!f)return;
+  const f=event.target.form;if(!f)return;
+  if(event.target.name==='university'&&f.dataset.form==='signup')applyUniversityTheme(event.target.value);
  if(event.target.name==='role'){
   const seller=f.elements.namedItem('role').value==='vendedor';
   f.querySelector('#phoneField').hidden=!seller;const phone=f.elements.namedItem('phone');phone.required=seller;phone.disabled=!seller;
@@ -195,14 +251,27 @@ async function encodePhoto(file){
 }
 document.addEventListener('submit',event=>{
  const f=event.target;if(!f.dataset.form)return;
- event.preventDefault();
+  event.preventDefault();
+  if(f.classList.contains('form')){
+   const fields=[...f.querySelectorAll('input,select,textarea')];
+   const valid=fields.map(validateField).every(Boolean);
+   if(!valid){f.querySelector('.form-error').textContent='Revisa los campos señalados antes de continuar.';fields.find(el=>el.getAttribute('aria-invalid')==='true')?.focus();return;}
+  }
  const d=Object.fromEntries(new FormData(f)),kind=f.dataset.form,id=Number(f.dataset.id);
  busy(event.submitter||f.querySelector('button'),async()=>{
   if(kind==='search'){filter.q=d.q;return render();}
-  if(kind==='filters'){filter.university=d.university;filter.stock=!!d.stock;return render();}
+   if(kind==='filters'){filter.university=d.university;filter.stock=!!d.stock;return render();}
+   if(kind==='forgot'){
+    const result=await api('password/forgot','POST',d);
+    f.querySelector('.form-error').textContent=result.message;f.querySelector('.form-error').classList.add('success');return;
+   }
+   if(kind==='reset'){
+    await api('password/reset','POST',{password:d.password,token:route()[1]||''});
+    history.replaceState(null,'','#login');toast('Contraseña actualizada. Ya puedes iniciar sesión.');return render();
+   }
   if(kind==='login'||kind==='signup'){
    if(kind==='signup'){d.university=Number(d.university);d.accepted=!!d.accepted;d.phone=d.phone||'';}
-   await api(kind,'POST',d);const dest=afterLogin;afterLogin='#account';return go(dest);
+    await api(kind,'POST',d);toast(kind==='signup'?'Cuenta creada correctamente.':'Sesión iniciada.');const dest=afterLogin;afterLogin='#account';return go(dest);
   }
   if(kind==='offer'){
    d.price=Number(d.price);d.stock=!!d.stock;d.photo=await encodePhoto(d.photo);
@@ -239,7 +308,7 @@ document.addEventListener('click',event=>{
   if(act==='category'){filter.category=value;return render();}
   if(act==='contact'){const d=await api(base+'/contact');location.assign(d.url);return;}
   if(act==='favorite'){await api(base+'/favorite','PUT',{value:value==='true'});toast(value==='true'?'Guardado en favoritos.':'Favorito eliminado.');return render();}
-  if(act==='stock'||act==='paused'){await api(base,'PATCH',{field:act,value:value==='true'});return render();}
+   if(act==='stock'||act==='paused'){await api(base,'PATCH',{field:act,value:value==='true'});toast('Estado de la publicación actualizado.');return render();}
   if(act==='confirmDelete'){await api(base,'DELETE');toast('Publicación eliminada.');return go('#mine');}
   if(act==='decision'||act==='moderate'){await api('admin/reports/'+id,'PUT',{decision:value});return render();}
   if(act==='read'){await api('notices/read','POST');return render();}

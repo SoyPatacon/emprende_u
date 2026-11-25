@@ -2,7 +2,8 @@ plugins { id 'com.android.application' }
 
 def origin = providers.gradleProperty('euOrigin').orElse('https://emprendeu.example').get()
 def parsed = new URI(origin)
-if (parsed.scheme != 'https' || !parsed.host || parsed.userInfo || parsed.query || parsed.fragment || !(parsed.path in ['', '/'])) {
+def emulatorHttp = origin == 'http://10.0.2.2:8000'
+if ((parsed.scheme != 'https' && !emulatorHttp) || !parsed.host || parsed.userInfo || parsed.query || parsed.fragment || !(parsed.path in ['', '/'])) {
     throw new GradleException('euOrigin debe ser un origen HTTPS sin ruta ni credenciales.')
 }
 android {
@@ -17,4 +18,9 @@ android {
         buildConfigField 'String', 'ORIGIN', '"' + origin + '"'
     }
     buildFeatures { buildConfig true }
+}
+gradle.taskGraph.whenReady { graph ->
+    if (emulatorHttp && graph.allTasks.any { it.name.toLowerCase().contains('release') }) {
+        throw new GradleException('Las compilaciones release requieren HTTPS.')
+    }
 }

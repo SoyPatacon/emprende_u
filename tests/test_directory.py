@@ -3,6 +3,8 @@ import base64
 import os
 import tempfile
 import unittest
+import uuid
+from urllib.parse import quote
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,7 +16,21 @@ class DirectoryTests(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        env=patch.dict(os.environ,{"EU_DATABASE":str(Path(tmp.name)/"test.sqlite3"),"EU_DEV_HTTP":"0"})
+        url = os.getenv('EU_TEST_POSTGRES', '')
+        if url:
+            import psycopg
+            from psycopg import sql
+            schema = 'test_' + uuid.uuid4().hex
+            with psycopg.connect(url) as c:
+                c.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(schema)))
+            def cleanup_schema():
+                with psycopg.connect(url) as c:
+                    c.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(schema)))
+            self.addCleanup(cleanup_schema)
+            test_url = url + ('&' if '?' in url else '?') + 'options=' + quote('-c search_path='+schema)
+        else:
+            test_url = ''
+        env=patch.dict(os.environ,{"EU_DATABASE":str(Path(tmp.name)/"test.sqlite3"),"EU_DEV_HTTP":"0", "DATABASE_URL":test_url, "RENDER":""})
         env.start()
         self.addCleanup(env.stop)
         initialize()
@@ -102,7 +118,7 @@ class DirectoryTests(unittest.TestCase):
             c.execute("UPDATE users SET role='admin' WHERE email=?",("equipo@example.org",))
         added=admin.post("/api/admin/universities",json={"name":"Campus Oriente","city":"Acacías"})
         self.assertEqual(added.status_code,200)
-        self.assertEqual(len(self.guest.get("/api/bootstrap").json()["universities"]),2)
+        self.assertEqual(len(self.guest.get("/api/bootstrap").json()["universities"]),4)
         self.buyer.post(self.url+"/report",json={"reason":"Descripción inexacta"})
         rid=admin.get("/api/admin").json()[0]["id"]
         self.assertEqual(admin.put(f"/api/admin/reports/{rid}",json={"decision":"ocultar"}).status_code,200)
@@ -121,6 +137,33 @@ class DirectoryTests(unittest.TestCase):
         denied=self.guest.post("/api/signup",json=payload)
         self.assertEqual(denied.status_code,422)
         self.assertNotIn(payload["password"],denied.text)
+
+    @patch('server.app.mail_ready', return_value=True)
+    @patch('server.app.send_reset')
+    def test_password_recovery_one_use_and_revocation(self, send, ready):
+        unknown=self.guest.post('/api/password/forgot',json={'email':'unknown@example.org'})
+        send.assert_not_called()
+        known=self.guest.post('/api/password/forgot',json={'email':'ana@example.org'})
+        self.assertEqual(known.json(),unknown.json())
+        token=send.call_args.args[1]
+        with db() as c:
+            self.assertNotEqual(c.execute('SELECT token FROM password_resets').fetchone()[0],token)
+        payload={'token':token,'password':'mi nueva contraseña segura'}
+        self.assertEqual(self.guest.post('/api/password/reset',json=payload).status_code,200)
+        self.assertIsNone(self.buyer.get('/api/bootstrap').json()['user'])
+        self.assertEqual(self.guest.post('/api/password/reset',json=payload).status_code,400)
+        self.assertEqual(self.buyer.post('/api/login',json={'email':'ana@example.org','password':'contraseña temporal de prueba'}).status_code,401)
+        self.assertEqual(self.buyer.post('/api/login',json={'email':'ana@example.org','password':payload['password']}).status_code,200)
+
+    @patch('server.app.mail_ready', return_value=True)
+    @patch('server.app.send_reset')
+    def test_expired_reset_and_short_password(self, send, ready):
+        self.guest.post('/api/password/forgot',json={'email':'ana@example.org'})
+        token=send.call_args.args[1]
+        self.assertEqual(self.guest.post('/api/password/reset',json={'token':token,'password':'short'}).status_code,422)
+        with db() as c:
+            c.execute('UPDATE password_resets SET expires=0')
+        self.assertEqual(self.guest.post('/api/password/reset',json={'token':token,'password':'una contraseña nueva segura'}).status_code,400)
 
 if __name__=="__main__":
     unittest.main()

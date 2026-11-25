@@ -37,8 +37,17 @@ def admin():
         c.execute("""INSERT INTO users(name,email,password,role,university,phone,accepted)
             VALUES(?,?,?,'admin',(SELECT min(id) FROM universities),'',?)""",(name,email,password_hash(password),VERSION))
 
+def reset_users():
+    """Explicit operation only: never run automatically on server startup."""
+    initialize()
+    with db() as c:
+        count = c.execute("SELECT count(*) FROM users").fetchone()[0]
+        for table in ['password_resets', 'sessions', 'favorites', 'reviews', 'reports', 'notices', 'listings', 'users', 'attempts']:
+            c.execute('DELETE FROM '+table)
+    print(f'{count} usuarios eliminados, junto con sus publicaciones y datos asociados.')
+
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
-    parser.add_argument("command",choices=["init","demo","admin"])
+    parser.add_argument("command",choices=["init","demo","admin","reset-users"])
     args=parser.parse_args()
-    {"init":initialize,"demo":demo,"admin":admin}[args.command]()
+    {"init":initialize,"demo":demo,"admin":admin,"reset-users":reset_users}[args.command]()

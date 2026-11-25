@@ -5,23 +5,39 @@ import io
 import os
 import secrets
 import sqlite3
+import psycopg
 from contextlib import contextmanager
 from pathlib import Path
 
 from fastapi import HTTPException
 from PIL import Image, ImageOps, UnidentifiedImageError
+from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(ROOT / '.env')
 CATEGORIES = ["Comida", "Ropa", "Joyería / oro", "Celulares y tecnología", "Varios", "Tutorías", "Trabajos universitarios"]
-VERSION = "1.0"
+VERSION = "1.1"
 COLUMNS = """l.id,l.seller,l.title,l.description,l.price,l.category,l.subject,l.mode,l.unit,
              l.stock,l.paused,l.hidden,l.created,u.name AS shop,u.university,v.name AS campus,u.demo"""
 JOIN = " FROM listings l JOIN users u ON u.id=l.seller JOIN universities v ON v.id=u.university "
+IntegrityError = (sqlite3.IntegrityError, psycopg.IntegrityError)
 
 
 @contextmanager
 def db():
-    path = Path(os.getenv("EU_DATABASE", ROOT / "data/emprende.sqlite3"))
+    url = os.getenv("DATABASE_URL")
+    if url:
+        from .postgres import Connection
+        conn = Connection(url)
+        try:
+            with conn.raw:
+                yield conn
+        finally:
+            conn.raw.close()
+        return
+    if os.getenv("RENDER"):
+        raise RuntimeError("Configura DATABASE_URL: el disco gratuito de Render no conserva SQLite.")
+    path = Path(os.getenv("EU_DATABASE") or ROOT / "data/emprende.sqlite3")
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=10)
     conn.row_factory = sqlite3.Row
@@ -35,8 +51,10 @@ def db():
 
 def initialize():
     with db() as c:
-        c.executescript((ROOT / "server/schema.sql").read_text())
-        c.execute("INSERT OR IGNORE INTO universities(name,city) VALUES(?,?)", ("Universidad de los Llanos", "Villavicencio"))
+        schema = "schema.postgres.sql" if os.getenv("DATABASE_URL") else "schema.sql"
+        c.executescript((ROOT / "server" / schema).read_text())
+        for name in ["Universidad de los Llanos", "Universidad Cooperativa", "Universidad Santo Tomás"]:
+            c.execute("INSERT OR IGNORE INTO universities(name,city) VALUES(?,?)", (name, "Villavicencio"))
 
 
 def password_hash(password, salt=None):

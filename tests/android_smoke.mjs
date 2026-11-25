@@ -1,0 +1,53 @@
+// Run against the debug WebView after adb forward tcp:9222 localabstract:webview_devtools_remote_<PID>.
+// Creates a test seller and prints its email for cleanup. Requires Node 22+; no npm dependencies.
+import assert from 'node:assert/strict';
+import { writeFile, mkdir } from 'node:fs/promises';
+const targets=await (await fetch('http://127.0.0.1:9222/json')).json();
+const target=targets.find(t=>t.url.includes('10.0.2.2:8000'));
+assert.ok(target,'Open the local debug APK first');
+const ws=new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve,reject)=>{ws.onopen=resolve;ws.onerror=reject;});
+let next=0;
+const pending=new Map();
+ws.onmessage=event=>{const msg=JSON.parse(event.data);if(msg.id){const p=pending.get(msg.id);pending.delete(msg.id);msg.error?p.reject(msg.error):p.resolve(msg.result);}};
+function send(method,params={}){return new Promise((resolve,reject)=>{const id=++next;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});}
+async function evaluate(expression){const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;}
+async function page(hash){await evaluate(`(async()=>{history.replaceState(null,'',${JSON.stringify(hash)});await render();})()`);}
+async function wait(expression){for(let i=0;i<100;i++){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,100));}throw Error('Timed out: '+expression);}
+const output=process.env.EU_SCREENSHOTS;
+async function screenshot(name){if(!output)return;await evaluate(`Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})))`);await mkdir(output,{recursive:true});const image=await send('Page.captureScreenshot',{format:'png'});await writeFile(output+'/'+name+'.png',Buffer.from(image.data,'base64'));}
+try{
+ await send('Page.reload',{ignoreCache:true});
+ await wait(`document.readyState==='complete'&&typeof boot!=='undefined'&&boot&&!main.hasAttribute('aria-busy')`);
+ await page('#catalog');
+ assert.equal(await evaluate(`document.querySelector('nav [aria-current]').textContent`),'Explorar');
+ assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
+ await screenshot('android-catalog');
+ await page('#signup');
+ assert.equal(await evaluate(`document.querySelector('[name="university"]').options.length`),3);
+ await evaluate(`document.querySelector('form').requestSubmit()`);
+ assert.match(await evaluate(`document.querySelector('.form-error').textContent`),/Revisa/);
+ await evaluate(`(()=>{const e=document.querySelector('[name="email"]');e.value='prueba@example.org';e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ assert.equal(await evaluate(`document.querySelector('[name="email"]').classList.contains('valid')`),true);
+ assert.equal(await evaluate(`(()=>{const a=[...document.querySelectorAll('.legal-links button')].map(e=>e.getBoundingClientRect());return a[1].top>=a[0].bottom;})()`),true);
+ await screenshot('android-signup');
+ await page('#forgot');
+ await evaluate(`(()=>{const f=document.querySelector('form');f.elements.email.value='prueba@example.org';f.requestSubmit();})()`);
+ await wait(`!document.querySelector('button[type="submit"]').disabled`);
+ assert.match(await evaluate(`document.querySelector('.form-error').textContent`),/no está configurada/);
+ await screenshot('android-recovery');
+ await page('#signup');
+ const email='android-smoke-'+Date.now()+'@example.org';
+ await evaluate(`(()=>{const f=document.querySelector('form');f.elements.name.value='Prueba Android';f.elements.email.value=${JSON.stringify(email)};f.elements.password.value='contraseña Android de prueba';f.elements.role.value='vendedor';f.elements.role.dispatchEvent(new Event('change',{bubbles:true}));f.elements.phone.value='573001234567';f.elements.accepted.checked=true;f.requestSubmit();})()`);
+ await wait(`location.hash==='#account'&&!main.hasAttribute('aria-busy')`);
+ assert.match(await evaluate('main.textContent'),/Prueba Android/);
+ await page('#edit');
+ await evaluate(`(()=>{const f=document.querySelector('form');f.elements.category.value='Tutorías';f.elements.category.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ assert.equal(await evaluate(`document.querySelector('[name="subject"]').required`),true);
+ await screenshot('android-offer');
+ await page('#account');
+ await evaluate(`document.querySelector('[data-act="logout"]').click()`);
+ await wait(`location.hash==='#catalog'&&!main.hasAttribute('aria-busy')`);
+ console.log('PASS: Android WebView navigation, no overflow, 3 universities, validation, legal layout, recovery feedback, signup, academic fields, logout.');
+ console.log('Test account to remove:',email);
+}finally{ws.close();}

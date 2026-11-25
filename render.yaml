@@ -14,10 +14,15 @@ services:
         sync: false
       - key: EU_PRIVACY_EMAIL
         sync: false
-    # Persistencia de SQLite y fotos: requiere un plan de pago.
-    # Descomenta y cambia plan: free por plan: starter (o superior).
-    # La ruta por defecto de la base ya es <raiz del repo>/data/emprende.sqlite3.
-    # disk:
-    #   name: emprende-data
-    #   mountPath: /opt/render/project/src/data
-    #   sizeGB: 1
+      - key: DATABASE_URL
+        sync: false
+      - key: EU_PUBLIC_ORIGIN
+        sync: false
+      - key: GMAIL_CLIENT_ID
+        sync: false
+      - key: GMAIL_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
+      - key: GMAIL_SENDER
+        sync: false
