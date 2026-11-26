@@ -1,25 +1,31 @@
+// Este módulo genera una aplicación instalable, no una biblioteca Android.
 plugins { id 'com.android.application' }
 
+// -PeuOrigin fija el servidor que cargará el APK, sin incorporar secretos de la base de datos.
 def origin = providers.gradleProperty('euOrigin').orElse('https://emprendeu.example').get()
 def parsed = new URI(origin)
-def emulatorHttp = origin == 'http://10.0.2.2:8000'
+def emulatorHttp = origin == 'http://10.0.2.2:8000' // Dirección del computador desde el emulador.
+// Se admite únicamente un origen, sin rutas, credenciales, parámetros ni fragmentos.
 if ((parsed.scheme != 'https' && !emulatorHttp) || !parsed.host || parsed.userInfo || parsed.query || parsed.fragment || !(parsed.path in ['', '/'])) {
     throw new GradleException('euOrigin debe ser un origen HTTPS sin ruta ni credenciales.')
 }
 android {
     namespace 'co.emprendeu.mobile'
+    // compileSdk determina las API disponibles al compilar; minSdk limita los dispositivos admitidos.
     compileSdk 35
     defaultConfig {
         applicationId 'co.emprendeu.mobile'
         minSdk 26
         targetSdk 35
-        versionCode 1
+        versionCode 1 // Número interno de actualización del paquete.
         versionName '1.0'
+        // Genera BuildConfig.ORIGIN, que consulta MainActivity al iniciar.
         buildConfigField 'String', 'ORIGIN', '"' + origin + '"'
     }
     buildFeatures { buildConfig true }
 }
 gradle.taskGraph.whenReady { graph ->
+    // La excepción HTTP de desarrollo nunca se incorpora a una compilación release.
     if (emulatorHttp && graph.allTasks.any { it.name.toLowerCase().contains('release') }) {
         throw new GradleException('Las compilaciones release requieren HTTPS.')
     }

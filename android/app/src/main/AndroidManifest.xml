@@ -1,7 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- La interfaz remota necesita red; las fotos se eligen con el selector del sistema. -->
   <uses-permission android:name="android.permission.INTERNET"/>
+  <!-- HTTPS por defecto, sin barra nativa duplicada sobre la cabecera de la web. -->
   <application android:label="Emprende U" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <!-- La actividad de entrada se exporta al lanzador y se ajusta al abrir el teclado. -->
     <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+      <!-- MAIN y LAUNCHER hacen aparecer el icono en la lista de aplicaciones. -->
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
   </application>

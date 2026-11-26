@@ -1,4 +1,36 @@
 <!doctype html>
-<html lang="es-CO"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#ffffff"><title>Emprende U · Directorio universitario</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script></head>
-<body><header><div class="bar"><a class="brand" href="#catalog" aria-label="Emprende U, inicio"><span class="brand-slot" aria-hidden="true"><img src="/static/assets/logo-emprende-u.webp" width="40" height="40" alt=""></span> Emprende U</a><a class="bell" href="#notices" aria-label="Avisos de disponibilidad"></a></div></header>
-<main id="main" tabindex="-1"><div class="skeleton"></div></main><nav aria-label="Navegación principal"></nav><div id="message" role="status" aria-live="polite"></div><dialog id="dialog"><div id="dialogBody"></div><button class="secondary close">Cerrar</button></dialog></body></html>
+<!-- Documento compartido por navegador y los clientes móviles. -->
+<html lang="es-CO">
+<head>
+  <!-- UTF-8 conserva tildes y símbolos; viewport respeta el tamaño real y las áreas seguras. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Emprende U · Directorio universitario</title>
+  <!-- El servidor añade una versión de contenido a estas URLs para controlar su caché. -->
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- defer espera a que exista el documento antes de buscar main, nav y dialog. -->
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <!-- Cabecera persistente: no se reemplaza al navegar entre las vistas. -->
+  <header>
+    <div class="bar">
+      <a class="brand" href="#catalog" aria-label="Emprende U, inicio">
+        <!-- El nombre del enlace ya describe el logo, por eso su imagen es decorativa. -->
+        <span class="brand-slot" aria-hidden="true"><img src="/static/assets/logo-emprende-u.webp" width="40" height="40" alt=""></span> Emprende U
+      </a>
+      <!-- JavaScript inserta el icono y el texto del acceso a avisos. -->
+      <a class="bell" href="#notices" aria-label="Avisos de disponibilidad"></a>
+    </div>
+  </header>
+  <!-- tabindex permite enfocar el contenido tras cambiar de pantalla. -->
+  <main id="main" tabindex="-1"><div class="skeleton"></div></main>
+  <!-- app.js construye las pestañas y marca la vista actual con aria-current. -->
+  <nav aria-label="Navegación principal"></nav>
+  <!-- La región viva anuncia mensajes sin forzar un cambio de foco. -->
+  <div id="message" role="status" aria-live="polite"></div>
+  <!-- Un único diálogo se reutiliza para filtros, reseñas, reportes y confirmaciones. -->
+  <dialog id="dialog"><div id="dialogBody"></div><button class="secondary close">Cerrar</button></dialog>
+</body>
+</html>

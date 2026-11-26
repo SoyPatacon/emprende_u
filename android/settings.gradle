@@ -1,4 +1,7 @@
+// Repositorios donde Gradle busca los plugins de compilación.
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+// Las dependencias se resuelven desde repositorios centrales, no desde cada módulo.
 dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-rootProject.name = 'EmprendeU'
+rootProject.name = 'EmprendeU' // Nombre del proyecto en Gradle y Android Studio.
+// Solo hay un módulo instalable; el servidor Python no se empaqueta dentro del APK.
 include ':app'

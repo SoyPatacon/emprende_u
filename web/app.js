@@ -1,7 +1,10 @@
 'use strict';
+// Interfaz compartida por navegador, Android e iOS; la autorización real vive en Python.
+// Referencias estables al documento: las vistas se reemplazan dentro de main.
 const main = document.querySelector('#main');
 const dialog = document.querySelector('#dialog');
 const dialogBody = document.querySelector('#dialogBody');
+// Trazos SVG pequeños para no descargar una biblioteca de iconos.
 const paths = {
  home:'M3 10 12 3l9 7v10H15v-6H9v6H3z', book:'M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1z M12 6v14',
  heart:'M20.5 5.5c-2.4-2.5-6.5-1.8-8.5 1-2-2.8-6.1-3.5-8.5-1C.5 9 3 13 12 20c9-7 11.5-11 8.5-14.5z',
@@ -13,11 +16,15 @@ const paths = {
 };
 const icon = name => '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[name]+'"/></svg>';
 document.querySelector('.bell').innerHTML=icon('bell')+'<span>Avisos</span>';
+// Los textos del usuario se escapan antes de insertarlos en plantillas HTML.
 const escape = value => String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Intl aplica separadores y moneda colombianos sin construir el formato a mano.
 const money = value => new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0}).format(value);
 const rate = item => money(item.price)+(item.unit?' / '+escape(item.unit):'');
-const imageURL = id => '/api/listings/'+Number(id)+'/photo';
+// Las tarjetas piden miniaturas; el detalle y la publicación destacada usan la foto grande.
+const imageURL = (id,thumb=false) => '/api/listings/'+Number(id)+'/photo'+(thumb?'?thumb=true':'');
 const shopAvatarURL = id => '/api/shops/'+Number(id)+'/avatar';
+// Constructores reutilizables: mantienen los mismos controles y estados en todas las vistas.
 const empty = (title,body='')=>'<div class="empty"><h3>'+escape(title)+'</h3><p>'+escape(body)+'</p></div>';
 const heading = (title,kicker='')=>'<div class="page-heading">'+(kicker?'<small class="eyebrow">'+escape(kicker)+'</small>':'')+'<h1>'+escape(title)+'</h1></div>';
 const back = (target='#catalog',label='Volver al catálogo')=>'<a class="back" href="'+target+'">'+icon('back')+escape(label)+'</a>';
@@ -31,6 +38,7 @@ const check = (key,label,checked=false)=>'<label class="check"><input type="chec
 const submit = label=>'<button type="submit" class="primary">'+escape(label)+'</button>';
 const form = (kind,content,id=0)=>'<form class="form" data-form="'+kind+'" data-id="'+Number(id)+'" novalidate>'+content+'<p class="form-error" role="status" aria-live="polite"></p></form>';
 function skeleton(page){
+ // Reservar espacios durante la espera evita una pantalla vacía y orienta sobre la vista próxima.
  const line='<div class="skeleton sk-line"></div>', field='<div class="sk-field">'+line+'<div class="skeleton sk-input"></div></div>';
  const cards='<div class="grid">'+Array.from({length:4},()=>'<div><div class="skeleton thumb"></div><div class="card-copy">'+line+line+line+'</div></div>').join('')+'</div>';
  const title='<div class="page-heading">'+line+'<div class="skeleton title"></div></div>';
@@ -40,26 +48,50 @@ function skeleton(page){
  else body='<div class="narrow">'+title+'<div class="stack">'+field.repeat(page==='signup'?6:page==='edit'?7:3)+'</div></div>';
  return '<div role="status" aria-label="Cargando sección"><span class="sr-only">Cargando sección…</span><div aria-hidden="true">'+body+'</div></div>';
 }
+// epoch identifica la navegación vigente para descartar respuestas de pantallas anteriores.
 let boot, epoch=0, filter={q:'',category:'',university:'',stock:false}, timer, afterLogin='#account';
+// Los elementos y filtros actuales se conservan para solicitar la página siguiente.
 let currentItems=[], currentParams;
+// La caché es solo de memoria y caduca pronto: no guarda sesiones en localStorage.
+let bootCache, bootExpires=0, bootPending;
+function invalidateBoot(){bootCache=null;bootExpires=0;bootPending=null;}
+async function loadBoot(){
+ // Comparte una petición pendiente entre navegaciones simultáneas.
+ if(bootCache&&Date.now()<bootExpires)return bootCache;
+ if(!bootPending){
+  const pending=api('bootstrap').then(data=>{
+   // Si una escritura invalidó la caché mientras esperábamos, no se guarda la respuesta antigua.
+   if(bootPending===pending){bootCache=data;bootExpires=Date.now()+30000;}
+   return data;
+  }).finally(()=>{if(bootPending===pending)bootPending=null;});
+  bootPending=pending;
+ }
+ return bootPending;
+}
+// El fragmento #vista/id cambia sin descargar de nuevo todo index.html.
 const route=()=>(location.hash.slice(1)||'catalog').split('/');
 const go=hash=>{if(location.hash===hash) render(); else location.hash=hash;};
 function toast(msg){const node=document.querySelector('#message');node.textContent=msg;clearTimeout(timer);timer=setTimeout(()=>node.textContent='',4500);}
 function show(html){dialogBody.innerHTML=html;if(!dialog.open)dialog.showModal();}
 function legalText(kind){
+ // Responsable y correo proceden de la configuración del servidor, no de valores del APK.
  const operator=escape(boot.operator||'Operador pendiente de identificación'), contact=escape(boot.privacy_email||'Canal de consultas pendiente de configuración');
   return kind==='terms'?'<h2>Términos y condiciones</h2><p>Emprende U conecta emprendimientos y personas de la comunidad universitaria. El vendedor responde por la descripción, precio y disponibilidad de sus ofertas. La entrega y el pago se acuerdan directamente entre las partes.</p><p>Publica únicamente fotos que tengas derecho a compartir. Se prohíben suplantaciones, fraude, contenido ofensivo y servicios que vulneren la integridad académica. Puedes reportar una publicación desde su ficha. Administración puede ocultarla tras revisar el reporte.</p><p>Responsable: '+operator+'. Contacto: '+contact+'. Versión 1.1.</p>':
   '<h2>Política de privacidad</h2><p>Responsable: '+operator+'. Canal de consultas, correcciones y solicitudes de eliminación: '+contact+'.</p><p>Usamos nombre, correo, universidad, foto de perfil opcional y contraseña protegida para gestionar la cuenta. La foto se muestra en tu cuenta; si eres vendedor, también en el perfil público de tu emprendimiento. Las publicaciones, el nombre del emprendimiento, su universidad y las reseñas son públicos. Solo quienes inician sesión pueden consultar el WhatsApp de un vendedor.</p><p>Guardamos favoritos para generar avisos de disponibilidad. Registramos reportes para moderación e intentos de acceso temporalmente para limitar abusos. La cookie de sesión caduca a los siete días. Cerrar sesión la revoca.</p><p>Para recuperar la contraseña enviamos un enlace a tu correo mediante Gmail de Google. Guardamos únicamente el hash del token, válido por 30 minutos. Al cambiar la contraseña se eliminan los enlaces pendientes y se revocan las sesiones. En producción, los datos y las fotos se alojan en PostgreSQL del proveedor configurado por el responsable.</p><p>Al abrir WhatsApp sales del directorio y se aplican las condiciones de ese servicio. Conservamos el contenido mientras la cuenta está activa o sea necesario para resolver un reporte. Puedes solicitar acceso, corrección o supresión a través del canal indicado. Versión 1.1.</p>';
 }
 async function api(path,method='GET',body){
+ // Centraliza tiempo de espera, cookies, JSON, errores e invalidación de datos compartidos.
+ if(method!=='GET')invalidateBoot(); // Una escritura puede cambiar el perfil o la configuración.
  let res;
  try{res=await fetch('/api/'+path,{method,signal:AbortSignal.timeout(60000),credentials:'same-origin',headers:method==='GET'?{}:{'Content-Type':'application/json','X-Emprende-Action':'1'},body:body===undefined?undefined:JSON.stringify(body)});}
  catch(e){throw Error(e.name==='TimeoutError'?'El servidor tarda en responder. Reintenta en unos segundos.':'Sin conexión con el servidor. Revisa tu internet y vuelve a intentarlo.');}
  const data=await res.json().catch(()=>({}));
- if(!res.ok)throw new Error(data.detail||'No se pudo completar la solicitud.');
+  if(method!=='GET'||res.status===401)invalidateBoot();
+  if(!res.ok)throw new Error(data.detail||'No se pudo completar la solicitud.');
  return data;
 }
 function navigation(page){
+ // Las pantallas secundarias heredan el grupo principal para marcar la pestaña adecuada.
  const group={detail:'catalog',shop:'catalog',login:'account',signup:'account',forgot:'account',reset:'account',edit:'account',mine:'account',admin:'account',terms:'account',privacy:'account',notices:'account'}[page]||page;
  document.querySelector('.bell').toggleAttribute('aria-current',page==='notices');
  if(page==='notices')document.querySelector('.bell').setAttribute('aria-current','page');
@@ -68,14 +100,17 @@ function navigation(page){
 }
 const uniOptions=()=>boot.universities.map(u=>[u.id,u.name+' · '+u.city]);
 function applyUniversityTheme(university=boot?.user?.university||filter.university){
+ // Se normalizan tildes y mayúsculas para identificar el tema por el nombre de universidad.
  const name=boot?.universities.find(u=>String(u.id)===String(university))?.name||'';
  const normalized=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
  document.documentElement.dataset.university=normalized.includes('llanos')?'llanos':normalized.includes('cooperativa')?'cooperativa':normalized.includes('santo tomas')?'santo-tomas':'neutral';
 }
 function card(item){
- return '<a class="card" href="#detail/'+item.id+'"><div class="thumb"><img loading="lazy" src="'+imageURL(item.id)+'" alt=""><span class="availability">'+(item.hidden?'Moderada':item.paused?'En pausa':item.stock?'Disponible':'Agotado')+'</span></div><div class="card-copy"><small>'+escape(item.category)+'</small><h3>'+escape(item.title)+'</h3><div class="money">'+rate(item)+'</div></div></a>';
+ // lazy aplaza imágenes fuera de pantalla y decoding async no bloquea el dibujo del documento.
+  return '<a class="card" href="#detail/'+item.id+'"><div class="thumb"><img loading="lazy" decoding="async" src="'+imageURL(item.id,true)+'" alt=""><span class="availability">'+(item.hidden?'Moderada':item.paused?'En pausa':item.stock?'Disponible':'Agotado')+'</span></div><div class="card-copy"><small>'+escape(item.category)+'</small><h3>'+escape(item.title)+'</h3><div class="money">'+rate(item)+'</div></div></a>';
 }
 function authPage(register=false){
+ // Registro e inicio de sesión comparten campos; solo registro solicita rol y aceptación legal.
  return '<div class="narrow">'+heading(register?'Crear cuenta':'Iniciar sesión','Emprende U')+form(register?'signup':'login',
  (register?input('name','Nombre o nombre del emprendimiento','text','required minlength="2" maxlength="80" autocomplete="name"')+select('role','Usaré la app como',[['comprador','Comprador'],['vendedor','Vendedor']])+select('university','Universidad',uniOptions())+'<div id="phoneField" hidden>'+input('phone','WhatsApp con indicativo, solo dígitos','tel','pattern="[1-9][0-9]{7,14}" placeholder="Ej. 573001234567"')+'</div>':'')+
  input('email','Correo electrónico','email','required maxlength="254" autocomplete="email"')+input('password','Contraseña','password',register?'required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Mínimo 12 caracteres"':'required maxlength="128" autocomplete="current-password"')+
@@ -84,10 +119,12 @@ function authPage(register=false){
 }
 const legalLinks=()=>'<section class="legal-links" aria-label="Información legal">'+button('terms','Términos y condiciones','','plain')+button('privacy','Política de privacidad','','plain')+'</section>';
 function recoveryPage(reset){
+ // El mismo contenedor representa la solicitud de correo o el cambio con token.
  return '<div class="narrow">'+back('#login','Volver a iniciar sesión')+heading(reset?'Nueva contraseña':'Recuperar contraseña')+'<p class="form-intro">'+(reset?'Elige una contraseña de al menos 12 caracteres. Al guardarla, se cerrarán tus sesiones anteriores.':'Escribe el correo de tu cuenta. Te enviaremos desde Gmail un enlace válido por 30 minutos.')+'</p>'+form(reset?'reset':'forgot',reset?input('password','Nueva contraseña','password','required minlength="12" maxlength="128" autocomplete="new-password"')+input('confirm','Confirmar contraseña','password','required minlength="12" maxlength="128" autocomplete="new-password"')+submit('Guardar nueva contraseña'):input('email','Correo de tu cuenta','email','required maxlength="254" autocomplete="email"')+submit('Enviar enlace de recuperación'))+legalLinks()+'</div>';
 }
 function gate(){afterLogin=location.hash||'#catalog';return heading('Accede a tu cuenta')+'<div class="stack narrow"><p>Inicia sesión para continuar.</p>'+link('#login','Iniciar sesión','primary')+link('#signup','Crear cuenta')+'</div>';}
-async function catalog(page,id,sequence){
+function catalogParams(page,id){
+ // URLSearchParams codifica los valores de filtros sin concatenar entradas sin escapar.
  const scoped=['catalog','academic'].includes(page);
  const params=new URLSearchParams();
  if(scoped){
@@ -96,7 +133,14 @@ async function catalog(page,id,sequence){
  }
  if(['mine','favorites'].includes(page))params.set('scope',page);
  if(page==='shop')params.set('seller',id);
- const [result,shop]=await Promise.all([api('listings?'+params),page==='shop'?api('shops/'+id):null]);
+ return params;
+}
+async function catalog(page,id,sequence,prefetched){
+ // Puede reutilizar la respuesta precargada al iniciar la navegación pública.
+ const scoped=['catalog','academic'].includes(page);
+ const params=catalogParams(page,id);
+ const [result,shop]=await Promise.all([prefetched||api('listings?'+params),page==='shop'?api('shops/'+id):null]);
+ // Una consulta lenta no debe reemplazar la pantalla a la que el usuario acaba de cambiar.
  if(sequence!==epoch)return '';
  currentItems=result.items;currentParams=params;
  const items=result.items;
@@ -114,6 +158,7 @@ async function catalog(page,id,sequence){
   if(Object.values(filter).some(Boolean))html+='<div class="row"><small>'+escape([filter.q,filter.category,boot.universities.find(u=>u.id===Number(filter.university))?.name,filter.stock?'Disponibles':''].filter(Boolean).join(' · '))+'</small>'+button('clear','Limpiar filtros','','plain')+'</div>';
  }
  if(page==='catalog'&&items.length&&!Object.values(filter).some(Boolean)){
+   // La oferta destacada solo aparece en la portada sin filtros.
   const top=items[0];html+='<a class="hero" href="#detail/'+top.id+'"><div class="hero-copy"><span class="eyebrow">Lo nuevo en el campus</span><h2>'+escape(top.title)+'</h2><small>'+escape(top.shop)+'</small><span class="roundlink">Ver publicación '+icon('arrow')+'</span></div><img src="'+imageURL(top.id)+'" alt=""></a>';
  }
  html+='<h2 class="subhead">'+(page==='academic'?'Tutorías y trabajos':page==='favorites'?'Guardados':page==='catalog'?'Catálogo del campus':'Publicaciones')+'</h2>';
@@ -127,6 +172,7 @@ async function catalog(page,id,sequence){
  return html;
 }
 async function detail(id){
+ // Se carga el registro completo y se muestran herramientas solo al propietario.
  const i=await api('listings/'+id);
  const mine=boot.user?.id===i.seller;
  let actions=mine?'<div class="tools">'+link('#edit/'+id,'Editar')+button('stock',i.stock?'Marcar agotado':'Marcar disponible','data-id="'+id+'" data-value="'+(!i.stock)+'"')+button('paused',i.paused?'Reactivar':'Pausar','data-id="'+id+'" data-value="'+(!i.paused)+'"')+button('delete','Eliminar','data-id="'+id+'"','danger')+'</div>':'';
@@ -137,6 +183,7 @@ async function detail(id){
   '<div class="row">'+button('favorite',i.favorite?'Quitar de favoritos':'Guardar en favoritos','data-id="'+id+'" data-value="'+(!i.favorite)+'" aria-pressed="'+i.favorite+'"',i.favorite?'secondary saved':'secondary')+button('report','Reportar','data-id="'+id+'"','plain')+'</div>'+actions+'</div></div>';
 }
 function offerForm(i={}){
+ // Un objeto vacío crea una oferta; un registro existente rellena el formulario de edición.
  const academic=boot.categories.slice(-2).includes(i.category);
  return back('#mine','Mis publicaciones')+heading(i.id?'Editar publicación':'Crear publicación')+form('offer',
  input('title','Nombre de la publicación','text','required minlength="2" maxlength="100"',i.title)+area('description','Descripción',i.description,5,1200)+
@@ -145,6 +192,7 @@ function offerForm(i={}){
  input('photo',i.id?'Cambiar foto (opcional)':'Foto','file','accept="image/jpeg,image/png,image/webp" '+(i.id?'':'required'))+check('stock','Disponible',i.id?i.stock:true)+submit('Guardar publicación'),i.id);
 }
 async function account(){
+ // Visitantes ven el acceso; usuarios autenticados ven perfil y acciones según su rol.
  if(!boot.user)return authPage();
  const u=boot.user;
  const campus=boot.universities.find(v=>v.id===u.university)?.name||'Universidad';
@@ -165,24 +213,30 @@ async function account(){
  '</section><h2 class="subhead">Tu actividad</h2><div class="account-grid">'+tiles.map(([href,title,symbol,copy])=>'<a class="account-tile" href="'+href+'"><span class="account-icon">'+icon(symbol)+'</span><strong>'+escape(title)+'</strong><small>'+escape(copy)+'</small></a>').join('')+'</div>'+legalLinks()+button('logout','Cerrar sesión');
 }
 async function admin(){
+ // El servidor vuelve a exigir rol administrador aunque se conozca esta ruta de interfaz.
  const reports=await api('admin');
  return heading('Administración')+'<h2 class="subhead">Reportes pendientes</h2>'+(reports.length?reports.map(r=>'<article class="listrow">'+link('#detail/'+r.listing,r.title,'textlink')+'<p>'+escape(r.reason)+'</p><div class="row">'+['ocultar','descartar'].map(d=>button('decision',d==='ocultar'?'Ocultar publicación':'Descartar reporte','data-id="'+r.id+'" data-value="'+d+'"')).join('')+'</div></article>').join(''):empty('No hay reportes pendientes'))+'<h2 class="subhead">Agregar universidad</h2>'+form('university',input('name','Nombre','text','required minlength="3" maxlength="100"')+input('city','Ciudad','text','required minlength="2" maxlength="80"')+submit('Agregar universidad'));
 }
 async function render(){
+ // Cada render toma un número de secuencia y anuncia aria-busy a las ayudas de accesibilidad.
  const sequence=++epoch;
  const [page,rawId]=route(), id=Number(rawId)||0;
  if(dialog.open)dialog.close();
   main.innerHTML=skeleton(page);main.setAttribute('aria-busy','true');
  window.scrollTo(0,0);navigation(page);
- try{
-   boot=await api('bootstrap');
-   if(epoch!==sequence)return;
+  try{
+    // Catálogo público y bootstrap son independientes y pueden viajar en paralelo.
+    const preload=['catalog','academic'].includes(page)?api('listings?'+catalogParams(page,id)):null;
+    const [bootstrap,catalogData]=await Promise.all([loadBoot(),preload]);
+    if(epoch!==sequence)return;
+    // Solo la navegación vigente puede sustituir el estado global de sesión.
+    boot=bootstrap;
    applyUniversityTheme();
   let html;
   if(!boot.user&&['favorites','mine','edit','admin','notices'].includes(page))html=gate();
   else if(['mine','edit'].includes(page)&&boot.user?.role!=='vendedor')html=empty('Esta sección es para vendedores.');
   else if(page==='admin'&&boot.user?.role!=='admin')html=empty('Acceso restringido.');
-  else if(['catalog','academic','favorites','shop','mine'].includes(page))html=await catalog(page,id,sequence);
+   else if(['catalog','academic','favorites','shop','mine'].includes(page))html=await catalog(page,id,sequence,catalogData);
   else if(page==='detail')html=await detail(id);
   else if(page==='account')html=await account();
    else if(['login','signup'].includes(page))html=authPage(page==='signup');
@@ -193,7 +247,8 @@ async function render(){
    const notices=await api('notices');
    html=heading('Avisos de disponibilidad')+(notices.length?notices.map(n=>'<a class="listrow" href="#detail/'+n.listing+'"><small>'+(n.seen?'Leído':'Nuevo')+' · '+escape(n.created)+' UTC</small><strong>'+escape(n.title)+'</strong><p>Volvió a estar disponible.</p></a>').join('')+button('read','Marcar como leídos'):empty('Aún no hay avisos','Guarda una publicación en favoritos para recibir aquí sus avisos de reposición.'));
   }else html=empty('Página no disponible');
-  if(sequence!==epoch)return;
+   if(sequence!==epoch)return;
+    // Insertamos la vista terminada de una vez y llevamos el foco al contenido principal.
    main.innerHTML='<div class="enter">'+html+'</div>';
    if(page==='signup')applyUniversityTheme(main.querySelector('[name="university"]').value);
    main.querySelectorAll('#phoneField input').forEach(el=>el.disabled=true);
@@ -203,10 +258,12 @@ async function render(){
   finally{if(sequence===epoch)main.removeAttribute('aria-busy');}
 }
 function needsLogin(){
+ // Guarda el destino para retomar la acción de navegación tras iniciar sesión.
  if(boot.user)return false;
  afterLogin=location.hash||'#catalog';go('#login');return true;
 }
 async function busy(node,work){
+ // Evita dobles envíos y garantiza retirar el indicador incluso cuando falla la petición.
  if(node.disabled)return;
   node.disabled=true;node.setAttribute('aria-busy','true');
   const feedback=node.closest('form')?.querySelector('.form-error');
@@ -218,8 +275,10 @@ async function busy(node,work){
 }
 let fieldNumber=0;
 function validateField(el){
+ // La validación visual complementa la de Pydantic; no la reemplaza como control del servidor.
  if(!el.matches('input,select,textarea')||el.disabled||el.closest('[hidden]'))return true;
  if(el.name==='confirm')el.setCustomValidity(el.value===el.form.elements.password.value?'':'Las contraseñas no coinciden.');
+ // Cada nota obtiene un id para asociarla al campo con aria-describedby.
  const label=el.closest('label');if(!label)return true;
  let note=label.querySelector('.field-note');
  if(!note){note=document.createElement('small');note.className='field-note';note.id='field-note-'+(++fieldNumber);label.append(note);el.setAttribute('aria-describedby',note.id);}
@@ -240,9 +299,11 @@ function validateField(el){
  note.classList.toggle('success',valid&&filled);
  return valid;
 }
+// Delegación de eventos: estos escuchadores sirven también para formularios creados al navegar.
 document.addEventListener('focusout',e=>{if(e.target.closest('.form'))validateField(e.target);});
 document.addEventListener('input',e=>{if(e.target.closest('.form')){validateField(e.target);if(e.target.name==='password'&&e.target.form.elements.confirm?.value)validateField(e.target.form.elements.confirm);}});
 document.addEventListener('change',event=>{
+  // Los cambios de rol, categoría y foto actualizan solo los controles que dependen de ellos.
   const f=event.target.form;if(!f)return;
   if(event.target.name==='university'&&f.dataset.form==='signup')applyUniversityTheme(event.target.value);
  if(event.target.name==='role'){
@@ -260,7 +321,8 @@ document.addEventListener('change',event=>{
   if(file){
    const box=document.querySelector('.profile-avatar');
    if(box){
-    const url=URL.createObjectURL(file),img=new Image();
+     const url=URL.createObjectURL(file),img=new Image();
+     // La URL temporal de vista previa se libera en cuanto se termina de decodificar.
     img.alt='Vista previa de la foto de perfil';
     img.onload=()=>URL.revokeObjectURL(url);
     img.src=url;box.replaceChildren(img);
@@ -269,19 +331,22 @@ document.addEventListener('change',event=>{
  }
 });
 async function encodePhoto(file,max=1280){
+ // Reduce la foto en el dispositivo para no enviar el archivo original de varios megapíxeles.
  if(!file?.size)return '';
  if(file.size>16*1024*1024)throw Error('Selecciona una foto de hasta 16 MB.');
  const url=URL.createObjectURL(file);
  try{
   const img=new Image();img.src=url;await img.decode();
   const scale=Math.min(1,max/Math.max(img.width,img.height));
+  // Math.min(1, ...) reduce imágenes grandes, sin ampliar las pequeñas.
   const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
   return canvas.toDataURL('image/jpeg',.83).split(',')[1];
  }catch{throw Error('No se pudo leer la foto. Elige una imagen JPG, PNG o WebP.');}
- finally{URL.revokeObjectURL(url);}
+  finally{URL.revokeObjectURL(url);} // Libera la referencia temporal incluso ante errores.
 }
 document.addEventListener('submit',event=>{
+ // data-form identifica qué operación representa cada formulario sin registrar listeners nuevos.
  const f=event.target;if(!f.dataset.form)return;
   event.preventDefault();
   if(f.classList.contains('form')){
@@ -289,7 +354,8 @@ document.addEventListener('submit',event=>{
    const valid=fields.map(validateField).every(Boolean);
    if(!valid){f.querySelector('.form-error').textContent='Revisa los campos señalados antes de continuar.';fields.find(el=>el.getAttribute('aria-invalid')==='true')?.focus();return;}
   }
- const d=Object.fromEntries(new FormData(f)),kind=f.dataset.form,id=Number(f.dataset.id);
+  const d=Object.fromEntries(new FormData(f)),kind=f.dataset.form,id=Number(f.dataset.id);
+  // FormData produce texto: números y casillas se convierten antes de enviar el JSON.
  busy(event.submitter||f.querySelector('button'),async()=>{
   if(kind==='search'){filter.q=d.q;return render();}
    if(kind==='filters'){filter.university=d.university;filter.stock=!!d.stock;return render();}
@@ -301,7 +367,8 @@ document.addEventListener('submit',event=>{
     await api('password/reset','POST',{password:d.password,token:route()[1]||''});
     history.replaceState(null,'','#login');toast('Contraseña actualizada. Ya puedes iniciar sesión.');return render();
    }
-  if(kind==='login'||kind==='signup'){
+   if(kind==='login'||kind==='signup'){
+    // El servidor crea la cookie; JavaScript solo decide la pantalla de destino.
    if(kind==='signup'){d.university=Number(d.university);d.accepted=!!d.accepted;d.phone=d.phone||'';}
     await api(kind,'POST',d);toast(kind==='signup'?'Cuenta creada correctamente.':'Sesión iniciada.');const dest=afterLogin;afterLogin='#account';return go(dest);
   }
@@ -310,7 +377,8 @@ document.addEventListener('submit',event=>{
    const photo=await encodePhoto(d.photo,512);
    await api('profile/avatar','PUT',{photo});toast('Foto de perfil actualizada.');return render();
   }
-  if(kind==='offer'){
+   if(kind==='offer'){
+    // En edición, la ausencia de una foto nueva se envía como cadena vacía para conservarla.
    d.price=Number(d.price);d.stock=!!d.stock;d.photo=await encodePhoto(d.photo);
    if(!boot.categories.slice(-2).includes(d.category)){d.mode=d.unit=d.subject='';}
    const saved=await api('listings'+(id?'/'+id:''),id?'PUT':'POST',d);
@@ -322,6 +390,7 @@ document.addEventListener('submit',event=>{
  });
 });
 document.addEventListener('click',event=>{
+ // data-act centraliza las acciones de botones y los identificadores del recurso afectado.
  const b=event.target.closest('button');if(!b)return;
  if(b.classList.contains('close'))return dialog.close();
  const {act,id,value}=b.dataset;if(!act)return;
@@ -331,14 +400,16 @@ document.addEventListener('click',event=>{
  if(act==='filters')return show('<h2 class="subhead">Filtrar publicaciones</h2>'+form('filters',select('university','Universidad',[['','Todas las universidades'],...uniOptions()],filter.university)+check('stock','Solo disponibles',filter.stock)+submit('Aplicar filtros')));
  if(act==='report')return show('<h2 class="subhead">Reportar publicación</h2>'+form('report',area('reason','Motivo del reporte')+submit('Enviar reporte'),id));
  if(act==='review')return show('<h2 class="subhead">Tu reseña</h2>'+form('review',select('stars','Calificación',[5,4,3,2,1].map(n=>[n,n+' / 5']))+area('body','Cuéntanos tu experiencia','',3)+submit('Guardar reseña'),id));
- if(act==='delete')return show('<h2>¿Eliminar esta publicación?</h2><p>También se eliminarán sus favoritos, avisos y reportes.</p>'+button('confirmDelete','Sí, eliminar','data-id="'+id+'"','danger'));
+  if(act==='delete')return show('<h2>¿Eliminar esta publicación?</h2><p>También se eliminarán sus favoritos, avisos y reportes.</p>'+button('confirmDelete','Sí, eliminar','data-id="'+id+'"','danger'));
  if(act==='decision'&&value==='ocultar')return show('<h2>¿Ocultar la publicación?</h2><p>Dejará de aparecer en el directorio.</p>'+button('moderate','Confirmar','data-id="'+id+'" data-value="ocultar"','primary'));
  busy(b,async()=>{
   if(act==='retry')return render();
-  if(act==='more'){
+   if(act==='more'){
+    // El offset es el total ya cargado; los nuevos elementos se agregan sin rehacer el catálogo.
    const params=new URLSearchParams(currentParams);params.set('offset',currentItems.length);
    const result=await api('listings?'+params);
-   if(!b.isConnected)return;
+    if(!b.isConnected)return;
+    // Si el usuario ya navegó, el botón desconectado impide insertar resultados en otra vista.
    currentItems.push(...result.items);document.querySelector('#items').insertAdjacentHTML('beforeend',result.items.map(card).join(''));if(!result.more)b.remove();return;
   }
   if(act==='clear'){filter={q:'',category:'',university:'',stock:false};return render();}
@@ -354,9 +425,11 @@ document.addEventListener('click',event=>{
  });
 });
 let previousPage=route()[0];
+// Atrás/adelante y los enlaces con # usan el mismo recorrido de renderizado.
 window.addEventListener('hashchange',()=>{
  const next=route()[0];
  if(['catalog','academic'].includes(next)&&next!==previousPage&&['catalog','academic'].includes(previousPage))filter.category='';
  previousPage=next;render();
 });
+// Primera carga de la vista al terminar de evaluar el script diferido.
 render();

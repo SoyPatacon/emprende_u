@@ -1,125 +1,307 @@
 # Emprende U
 
-Directorio móvil de emprendimientos universitarios. Desde el catálogo se puede encontrar una oferta, consultar el perfil del emprendimiento y abrir WhatsApp para acordar la compra. Las tutorías y los trabajos universitarios incluyen materia, modalidad y tarifa. Los precios se expresan en pesos colombianos.
+Desarrollé Emprende U como un directorio de emprendimientos universitarios. Su objetivo es reunir productos, servicios y tutorías en un mismo lugar para que los estudiantes puedan encontrar una oferta y contactar al vendedor por WhatsApp.
 
-**Puesta en marcha completa:** [guía paso a paso de Supabase, Render, Gmail y APK](CONFIGURACION.md).
+La aplicación permite explorar publicaciones por categoría y universidad, consultar el perfil de un emprendimiento, guardar favoritos y escribir reseñas. La compra se acuerda directamente entre comprador y vendedor: el directorio no procesa pagos ni administra entregas. Los precios se muestran en pesos colombianos.
 
-## Funciones
+## Funcionalidades
 
-- **Cuentas con rol.** Comprador, vendedor y administrador. Cada cuenta puede subir una foto de perfil opcional; la del vendedor también aparece en el perfil público de su emprendimiento. El vendedor indica su universidad y un WhatsApp con indicativo internacional; el nombre elegido identifica su emprendimiento en el catálogo.
-- **Publicaciones.** Cada oferta tiene foto, categoría, precio y descripción. Las categorías **Tutorías** y **Trabajos universitarios** piden además materia, modalidad y unidad de tarifa.
-- **Gestión propia.** Desde **Mis publicaciones** el vendedor edita, pausa, elimina o cambia el stock con un toque.
-- **Búsqueda y filtros.** Búsqueda por texto, categorías y filtros por universidad.
-- **Contacto por WhatsApp.** El botón de la ficha abre WhatsApp con el número del vendedor. El teléfono no aparece en el catálogo y solo se entrega a usuarios con sesión.
-- **Perfil del emprendimiento.** Reúne su foto, sus publicaciones y las reseñas recibidas.
-- **Favoritos y reseñas.** Los compradores guardan ofertas y escriben reseñas.
-- **Avisos de reposición.** Cuando una oferta agotada vuelve a estar disponible, quienes la tenían en favoritos reciben un aviso en la campana. Son notificaciones dentro de la aplicación, consultadas al abrir la bandeja; no se usan servicios push.
-- **Moderación.** Los compradores reportan publicaciones y el administrador resuelve los reportes en **Cuenta → Administración**.
-- **Varias universidades.** Se incluyen Universidad de los Llanos, Universidad Cooperativa y Universidad Santo Tomás, en Villavicencio. Administración puede añadir otras.
-- **Recuperación de contraseña.** Enlace por correo con vencimiento de 30 minutos, un solo uso y revocación de las sesiones anteriores.
+- **Cuentas y roles:** comprador, vendedor y administrador, con universidad y foto de perfil opcional.
+- **Catálogo:** búsqueda por texto, categorías, universidad y disponibilidad, con paginación de 24 publicaciones.
+- **Publicaciones:** foto, título, descripción, precio y estado de disponibilidad. Las tutorías y los trabajos universitarios incluyen materia, modalidad y unidad de tarifa.
+- **Gestión del vendedor:** creación, edición, pausa, eliminación y actualización de disponibilidad de sus publicaciones.
+- **Perfil del emprendimiento:** nombre, foto, universidad, publicaciones y reseñas.
+- **Contacto:** apertura de WhatsApp. El número se entrega únicamente a usuarios con sesión, mediante una ruta distinta del catálogo público.
+- **Favoritos:** publicaciones guardadas y avisos dentro de la aplicación cuando una oferta agotada vuelve a estar disponible.
+- **Moderación:** reportes de publicaciones y revisión por parte del administrador.
+- **Universidades:** Universidad de los Llanos, Universidad Cooperativa y Universidad Santo Tomás como datos iniciales. Administración permite agregar otras.
+- **Recuperación de contraseña:** enlace enviado por Gmail API, válido durante 30 minutos y de un solo uso.
+- **Información legal:** términos y política de privacidad accesibles desde la interfaz.
 
-## Ejecutar en el computador
+## Arquitectura
 
-Requisitos: Python 3.12 y acceso a internet para instalar las dependencias. Desde la carpeta del proyecto, crea el entorno virtual y actívalo:
+Organicé el proyecto alrededor de un servidor compartido y una interfaz web reutilizable. Los clientes móviles muestran esa misma interfaz y delegan en el sistema operativo funciones como seleccionar una imagen o abrir WhatsApp.
 
-```bash
-python -m venv .venv
+```text
+Navegador / WebView Android / WKWebView iOS
+                    │
+                    │ HTTPS: interfaz, imágenes y API
+                    ▼
+             FastAPI · server/app.py
+                    │
+       ┌────────────┼────────────────┐
+       ▼            ▼                ▼
+  models.py      core.py          mail.py
+  Validación     Datos y          Correo mediante
+                 permisos         Gmail API
+                    │
+          ┌─────────┴──────────┐
+          ▼                    ▼
+    SQLite local        PostgreSQL / Supabase
+    Desarrollo          Producción
 ```
 
-En Windows PowerShell usa `.\.venv\Scripts\Activate.ps1`. En macOS o Linux usa `source .venv/bin/activate`. Luego:
+Elegí esta distribución para mantener las reglas del negocio en un único lugar. Las cuentas, los permisos, las publicaciones y los avisos se resuelven en Python. HTML, CSS y JavaScript se encargan de presentar la información y recoger las acciones del usuario. Java y Swift contienen las integraciones de cada plataforma.
 
-```bash
+La interfaz y la API se sirven desde el mismo origen. El navegador no se conecta directamente a Supabase: las consultas pasan por FastAPI. Los clientes móviles necesitan conexión con el servidor.
+
+### Tecnologías
+
+| Tecnología | Uso en el proyecto |
+|---|---|
+| Python 3.12 | Lógica del servidor, administración y herramientas auxiliares |
+| FastAPI y Uvicorn | Rutas HTTP, validación de peticiones y ejecución del servicio |
+| Pydantic | Modelos de entrada, tipos y restricciones de los formularios |
+| PostgreSQL y Psycopg | Persistencia en producción y consultas parametrizadas |
+| SQLite | Base de datos para desarrollo local |
+| Pillow | Validación, redimensionado y conversión de imágenes |
+| HTML, CSS y JavaScript | Interfaz compartida, navegación y comunicación con la API |
+| Java y Android WebView | Cliente Android |
+| SwiftUI y WKWebView | Cliente iOS |
+| Gradle y XcodeGen | Configuración y construcción de los clientes móviles |
+
+## Estructura y jerarquía de carpetas
+
+Separé las carpetas por responsabilidad: servidor, presentación, plataformas móviles, pruebas y herramientas. Así, por ejemplo, un cambio en las reglas de una publicación se localiza en `server/`, mientras que un ajuste visual corresponde a `web/`.
+
+```text
+Proyecto_final_app/
+├── server/                     Servidor y reglas del negocio
+│   ├── __init__.py             Identifica el paquete Python
+│   ├── app.py                  Aplicación FastAPI y rutas HTTP
+│   ├── core.py                 Base de datos, sesiones, permisos e imágenes
+│   ├── models.py               Modelos de validación de entrada
+│   ├── postgres.py             Adaptador SQL y pool de conexiones
+│   ├── mail.py                 Recuperación por correo con Gmail API
+│   ├── manage.py               Comandos de administración
+│   ├── schema.sql              Esquema de SQLite
+│   └── schema.postgres.sql     Esquema de PostgreSQL
+├── web/                        Interfaz que comparten los clientes
+│   ├── index.html             Estructura inicial del documento
+│   ├── app.js                 Vistas, eventos, formularios y llamadas HTTP
+│   ├── style.css              Diseño adaptable, temas y animaciones
+│   └── assets/                Logotipos y fotografías de muestra
+├── android/                    Proyecto nativo Android
+│   ├── app/
+│   │   ├── build.gradle       SDK, identificador y origen del servidor
+│   │   └── src/
+│   │       ├── main/
+│   │       │   ├── AndroidManifest.xml
+│   │       │   ├── java/co/emprendeu/mobile/MainActivity.java
+│   │       │   └── res/       Iconos y recursos Android
+│   │       └── debug/         Configuración exclusiva de depuración
+│   ├── gradle/wrapper/        Versión y lanzador de Gradle
+│   ├── build.gradle          Plugin de compilación
+│   ├── settings.gradle       Repositorios y módulos
+│   ├── gradlew               Lanzador para macOS/Linux
+│   └── gradlew.bat           Lanzador para Windows
+├── ios/                        Proyecto nativo iOS
+│   ├── EmprendeU/App.swift    Aplicación SwiftUI y navegador integrado
+│   └── project.yml           Definición del proyecto para XcodeGen
+├── scripts/
+│   └── build_logo.py         Generación de logotipo web e iconos Android
+├── tests/
+│   ├── test_directory.py     Pruebas de integración del servidor
+│   ├── performance_frontend.mjs  Pruebas de carga y caché de la interfaz
+│   └── android_smoke.mjs     Recorrido sobre un WebView Android de prueba
+├── data/                       Datos locales, excluidos de Git
+├── .venv/                      Entorno Python local, excluido de Git
+├── .vscode/                    Preferencias locales del editor
+├── .env                        Variables privadas de esta instalación
+├── .env.example                Plantilla de configuración sin secretos
+├── .gitignore                  Reglas de exclusión de Git
+├── .python-version             Versión de Python del proyecto
+├── requirements.txt            Dependencias del servidor
+├── requirements-test.txt       Dependencias para las pruebas
+├── run.py                      Arranque de desarrollo local
+├── render.yaml                 Definición del servicio en Render
+├── CONFIGURACION.md            Guía de configuración y despliegue
+└── README.md                   Descripción y funcionamiento del proyecto
+```
+
+Las carpetas locales y generadas aparecen al instalar dependencias, ejecutar o compilar. No todas forman parte del repositorio de GitHub.
+
+### `server/`: reglas y datos
+
+- **`app.py`:** registra los endpoints `/api`, limita el tamaño de las peticiones, configura cabeceras HTTP y sirve la interfaz. Cada operación valida los permisos antes de modificar datos.
+- **`core.py`:** reúne operaciones compartidas: abrir una transacción, inicializar tablas, comprobar sesiones, calcular hashes, consultar publicaciones y procesar fotos. También incorpora las columnas de imágenes que necesitan las instalaciones anteriores.
+- **`models.py`:** define los campos aceptados en cada petición. Impide valores fuera de rango, campos desconocidos y formularios académicos incompletos.
+- **`postgres.py`:** adapta las sentencias utilizadas por el servidor a PostgreSQL. Traduce parámetros y algunas funciones de SQLite, normaliza los resultados y administra conexiones reutilizables. Es un adaptador específico de este proyecto, no un traductor SQL general.
+- **`mail.py`:** obtiene un token de acceso OAuth y envía el correo de recuperación mediante HTTPS.
+- **`manage.py`:** agrupa los comandos para inicializar la base, cargar muestras, crear un administrador y restablecer los datos de usuarios.
+- **`schema.sql` y `schema.postgres.sql`:** describen tablas, restricciones e índices para cada motor. Ambos representan el mismo dominio, con las diferencias de tipos y sintaxis de cada base de datos.
+- **`__init__.py`:** permite tratar `server` como un paquete Python. Puede estar vacío: su función es estructural.
+
+### `web/`: presentación compartida
+
+`index.html` aporta la cabecera, el área principal, la navegación, los mensajes y el diálogo reutilizable. `app.js` rellena esos espacios según la ruta indicada después de `#`, por ejemplo `#catalog` o `#detail/12`. Este mecanismo cambia de vista sin volver a solicitar el documento HTML completo.
+
+`style.css` agrupa colores, distribución, componentes, estados de formulario, animaciones y reglas para diferentes tamaños de pantalla. Los temas por universidad se aplican mediante variables CSS.
+
+`assets/` contiene el logotipo original, su versión WebP y seis fotografías utilizadas en las muestras y pruebas. Las fotos subidas por usuarios se almacenan en la base de datos, no en esta carpeta.
+
+### `android/`: integración con Android
+
+`MainActivity.java` configura el WebView, conserva su historial, ajusta el contenido a las barras del sistema y conecta el selector de imágenes. La navegación interna se limita al origen configurado; los enlaces de WhatsApp se delegan al sistema.
+
+La ruta `java/co/emprendeu/mobile/` corresponde al paquete Java `co.emprendeu.mobile`. Esa jerarquía identifica el espacio de nombres de la aplicación, no una división en pantallas.
+
+`src/main/` contiene los recursos compartidos por las compilaciones. `src/debug/` añade la configuración que permite probar con el servidor HTTP del emulador. Los archivos de `res/mipmap-*` son tamaños del mismo icono para distintas densidades de pantalla. `mipmap-anydpi-v26/` define el icono adaptable.
+
+El Gradle Wrapper permite utilizar la versión de Gradle indicada en el proyecto. `gradle-wrapper.jar` es una herramienta del wrapper, no el APK ni código del negocio.
+
+### `ios/`: integración con iOS
+
+`App.swift` define la entrada de SwiftUI y adapta `WKWebView` para mostrar el directorio. Su coordinador controla la navegación, los errores de carga y la apertura externa de WhatsApp.
+
+`project.yml` declara el identificador de la aplicación, la versión mínima de iOS y las propiedades con las que XcodeGen genera el proyecto de Xcode. La compilación y la firma se realizan con las herramientas de Apple en macOS.
+
+### `scripts/` y `tests/`
+
+Dejé las herramientas de preparación en `scripts/` para que no se ejecuten como parte del servidor. `build_logo.py` toma la imagen original, recorta el espacio sobrante y crea las versiones utilizadas por la web y Android.
+
+Las pruebas están en `tests/` para mantener separado el código que comprueba el comportamiento del que atiende a los usuarios. Las pruebas del servidor usan bases aisladas y varias sesiones para representar compradores, vendedores y visitantes. El envío de correo se simula.
+
+### Archivos de la raíz
+
+| Archivo | Responsabilidad |
+|---|---|
+| `run.py` | Interpreta `--demo` y `--port`, y arranca Uvicorn para desarrollo |
+| `requirements.txt` | Declara las bibliotecas necesarias para ejecutar el servidor |
+| `requirements-test.txt` | Declara las bibliotecas necesarias para las comprobaciones |
+| `.python-version` | Indica la versión de Python esperada |
+| `.env.example` | Documenta los nombres de las variables de entorno |
+| `.env` | Guarda los valores privados de una instalación local |
+| `.gitignore` | Excluye secretos, cachés, bases locales y resultados de compilación |
+| `render.yaml` | Define el servicio, el comando de inicio y las variables de Render |
+| `CONFIGURACION.md` | Describe la puesta en marcha de Supabase, Render, Gmail y Android |
+
+## Por qué aparecen `__pycache__`, `.pyc` y otros archivos generados
+
+Python transforma los módulos `.py` en bytecode antes de ejecutarlos. Cuando puede guardar ese resultado, crea archivos `.pyc` dentro de `__pycache__/`. Esto evita repetir parte del trabajo de compilación en futuras cargas del módulo. Python comprueba si la caché sigue siendo válida; el código fuente continúa siendo el archivo `.py`.
+
+Puede aparecer una carpeta `__pycache__` en cada ubicación que contenga módulos importados. Además, distintas versiones de Python pueden generar distintos archivos para un mismo módulo, como `core.cpython-312.pyc`. No son copias que haya que editar ni archivos creados manualmente.
+
+| Carpeta o archivo | Quién lo genera | Qué contiene | Tratamiento en este proyecto |
+|---|---|---|---|
+| `__pycache__/`, `*.pyc` | Python | Bytecode de módulos importados | Se regenera y se excluye de Git |
+| `.venv/` | `python -m venv` y `pip` | Intérprete del entorno, ejecutables y bibliotecas instaladas | Se recrea con las dependencias declaradas |
+| `.venv/Lib/site-packages/` | `pip` | Código de FastAPI, Pydantic, Pillow y sus dependencias | No es código propio de Emprende U |
+| `android/.gradle/` | Gradle | Cachés, índices y estado de tareas | Se regenera durante la compilación |
+| `android/app/build/` | Gradle y Android SDK | Código generado, recursos procesados, intermediarios y APK | Se excluye de Git; el APK se obtiene de `outputs/` |
+| `DerivedData/` | Xcode | Resultados e intermediarios de compilación iOS | Se regenera en el entorno de compilación |
+| `.vscode/` | Visual Studio Code | Preferencias de desarrollo locales | No es necesaria para ejecutar la aplicación |
+| `data/` | La aplicación en modo SQLite | Base local y posibles archivos auxiliares de SQLite | Contiene datos, no una caché prescindible |
+| `.git/` | Git | Historial, referencias, índice y configuración del repositorio | Necesaria para conservar el repositorio local |
+
+Los archivos `-wal` y `-shm` que pueden acompañar a SQLite forman parte de su funcionamiento transaccional. No deben tratarse como cachés de Python ni borrarse mientras la base esté en uso.
+
+## Para qué sirven los `import`
+
+Un `import` permite reutilizar código de otro módulo. No descarga una biblioteca: la instalación se realiza con `pip`; la importación utiliza lo que ya está disponible en el entorno de Python.
+
+En el servidor hay tres grupos:
+
+1. **Biblioteca estándar:** `os`, `hashlib`, `sqlite3`, `pathlib`, `io`, `secrets` o `argparse`. Vienen con Python y cubren entorno, archivos, criptografía, memoria y comandos.
+2. **Bibliotecas externas:** `fastapi`, `pydantic`, `PIL`, `psycopg`, `psycopg_pool` y `dotenv`. Se instalan a partir de `requirements.txt`. Algunos nombres de instalación e importación difieren: Pillow se importa como `PIL` y python-dotenv como `dotenv`.
+3. **Módulos del proyecto:** `from .core import db` o `from .models import Offer`. El punto indica una importación relativa al paquete `server`.
+
+Por ejemplo, `from .core import db` permite que las rutas reutilicen la misma gestión de conexiones y transacciones. Así no se repite esa lógica en cada endpoint. Ejecutar `python -m server.manage admin` mantiene el contexto del paquete y permite resolver esas importaciones relativas.
+
+Python normalmente carga un módulo una vez por proceso y conserva su referencia en `sys.modules`. Varios archivos pueden importar `db` sin crear una copia independiente de su código en cada petición. El pool se importa dentro de `db()` para consultar la instancia que está activa en ese momento.
+
+En Java, los `import` permiten referirse a clases del SDK sin escribir siempre su nombre completo. En Swift, `import SwiftUI` y `import WebKit` incorporan los módulos usados por la interfaz nativa. Los scripts `.mjs` de pruebas importan módulos de Node.js; la interfaz `web/app.js` funciona como un script del navegador sin dependencias npm.
+
+## Ejecución local
+
+Requisito: Python 3.12. Desde la raíz del proyecto, en PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 python run.py --demo
 ```
 
-Abre **http://127.0.0.1:8000**. Para empezar con una base vacía ejecuta `python run.py` sin `--demo`. El modo de muestra agrega seis ofertas ficticias con fotografías ilustrativas y cuentas sin acceso; se puede repetir sin duplicar las publicaciones. Para mantener separadas varias instalaciones, define `EU_DATABASE` antes de iniciarlas.
+El archivo `.env` se crea a partir de la plantilla en la primera instalación; si ya existe, se conservan sus valores. En macOS o Linux el entorno se activa con `source .venv/bin/activate`.
 
-Copia `.env.example` a `.env`: se carga automáticamente. `DATABASE_URL` selecciona PostgreSQL; sin ella se usa SQLite exclusivamente para desarrollo local en `data/emprende.sqlite3`.
+La interfaz queda disponible en **http://127.0.0.1:8000**. `--demo` agrega seis publicaciones ficticias sin duplicarlas. Las cuentas de muestra no permiten iniciar sesión. `python run.py` inicia sin agregar muestras; no borra datos existentes.
 
-### Recorrido de uso
+Si `DATABASE_URL` no está definida, el servidor utiliza SQLite en `data/emprende.sqlite3`. Si está definida, utiliza PostgreSQL incluso al ejecutar desde el computador. `EU_DATABASE` permite elegir otra ruta SQLite.
 
-1. En **Cuenta → Crear una cuenta**, escoge **Vendedor** e indica universidad y WhatsApp.
-2. En **Cuenta → Crear publicación**, sube una foto y completa los datos de la oferta.
-3. En otro navegador o en una sesión privada, crea una cuenta de comprador, filtra por universidad, busca la oferta y guárdala en favoritos.
-4. Desde la cuenta del vendedor marca la oferta como agotada y luego repón el stock. El comprador verá el aviso al abrir la campana.
-5. Para probar la moderación, crea un administrador local con `python -m server.manage admin`, inicia sesión con esa cuenta, reporta una publicación como comprador y resuélvela en **Cuenta → Administración**.
+### Comandos de administración
 
-## Cómo funciona el código
+```bash
+python -m server.manage init
+python -m server.manage demo
+python -m server.manage admin
+```
 
-| Componente | Punto de entrada | Responsabilidad |
-|---|---|---|
-| Servidor Python | `server/app.py` | Sirve la interfaz y la API del mismo origen. Valida sesiones, permisos y propiedad. Gestiona ofertas, filtros, moderación, reseñas y reposiciones. |
-| Validación | `server/models.py` | Define los datos aceptados por cada operación. Rechaza campos extra, categorías inválidas y servicios académicos incompletos. |
-| Persistencia y seguridad | `server/core.py`, `server/postgres.py`, `server/schema.postgres.sql` | PostgreSQL en producción, SQLite local opcional; transacciones, contraseñas, permisos e imágenes. |
-| Recuperación | `server/mail.py` | Gmail API por HTTPS, enlaces de 30 minutos, tokens almacenados como hash y revocación de sesiones. |
-| Operación local | `server/manage.py`, `run.py` | Inicializa tablas, crea el primer administrador, carga ejemplos opcionales y arranca el servidor de desarrollo. |
-| Interfaz compartida | `web/index.html`, `web/app.js`, `web/style.css` | HTML accesible, navegación por vistas, formularios, filtros, estados de carga y movimiento. JavaScript gestiona la interacción, el redimensionado previo de fotos y las llamadas a la API. |
-| Android | `android/app/src/main/java/co/emprendeu/mobile/MainActivity.java` | WebView de Android, selector de imágenes del sistema, historial, reintento y apertura externa de WhatsApp. |
-| iOS | `ios/EmprendeU/App.swift`, `ios/project.yml` | Cliente SwiftUI con WKWebView, gestos de navegación, acceso al selector de fotos y apertura externa de WhatsApp. |
-| Pruebas | `tests/test_directory.py` | Recorre las rutas reales de FastAPI con varias sesiones y una base temporal aislada. |
+`init` crea las tablas y los datos básicos. `demo` incorpora las muestras. `admin` solicita los datos de una cuenta administradora sin mostrar la contraseña mientras se escribe.
 
-**Ejemplo de una reposición.** El botón de disponibilidad envía `PATCH /api/listings/{id}` con `{"field":"stock","value":true}`. Python verifica la propiedad, bloquea las escrituras concurrentes y compara el stock anterior. Si una oferta visible pasa de agotada a disponible, inserta un aviso por favorito. La base confirma ambos cambios en una transacción; un reintento no duplica avisos.
+El comando `python -m server.manage reset-users` elimina usuarios y sus datos relacionados de la base configurada, conservando las universidades. Es una operación manual de restablecimiento y no se ejecuta durante el arranque normal.
 
-**Ejemplo de permisos.** El catálogo devuelve nombre público, universidad, categoría y campos de la oferta. El teléfono se obtiene por una ruta separada, `GET /api/listings/{id}/contact`, que exige sesión. Una publicación pausada u oculta queda excluida de la búsqueda pública, incluso para quien conserve el enlace a su foto.
+## Configuración y despliegue
+
+La guía detallada está en [CONFIGURACION.md](CONFIGURACION.md). El servicio de Render ejecuta FastAPI y PostgreSQL en Supabase conserva cuentas, publicaciones e imágenes.
+
+| Variable | Uso |
+|---|---|
+| `DATABASE_URL` | URI PostgreSQL del servidor, con SSL según la configuración del proveedor |
+| `EU_DATABASE` | Ruta alternativa de SQLite para desarrollo |
+| `EU_PUBLIC_ORIGIN` | URL pública HTTPS para enlaces de recuperación |
+| `EU_OPERATOR` | Nombre del responsable mostrado en los textos legales |
+| `EU_PRIVACY_EMAIL` | Correo de contacto mostrado en la política de privacidad |
+| `GMAIL_CLIENT_ID` | Identificador del cliente OAuth de Google |
+| `GMAIL_CLIENT_SECRET` | Secreto del cliente OAuth |
+| `GMAIL_REFRESH_TOKEN` | Token para obtener acceso a Gmail API |
+| `GMAIL_SENDER` | Cuenta remitente autorizada |
+| `EU_DEV_HTTP` | Permite cookies sin HTTPS únicamente cuando vale `1`, para desarrollo local |
+
+El esquema se inicializa al arrancar. En Render se exige `DATABASE_URL` para evitar guardar información en el disco efímero del servicio. Las credenciales permanecen en el servidor o en `.env`, que está excluido de Git.
+
+El comando del servicio es:
+
+```bash
+python -m uvicorn server.app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+```
+
+La configuración de proxy corresponde al despliegue detrás del proxy de Render; un despliegue propio debe definir qué proxies son de confianza. El plan gratuito puede suspender el servicio por inactividad, por lo que el primer acceso puede tardar más. La disponibilidad también depende del estado y las cuotas de la base de datos.
 
 ## Clientes móviles
 
-Android e iOS muestran el mismo frontend desde **un origen HTTPS de confianza** y requieren conexión al servidor. Los cambios de catálogo, cuentas y fotos se comparten entre plataformas. Solo la navegación y la integración con el dispositivo están en Java y Swift; la lógica de negocio sigue en Python.
-
-El origen se compila dentro de cada cliente. Mientras sea una URL fija, como la de Render, el APK se compila una sola vez y deja de caducar.
-
 ### Android
 
-**Emulador local:** ejecuta `python run.py` y compila desde `android/` con `gradlew.bat -PeuOrigin=http://10.0.2.2:8000 assembleDebug`. Instala con `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Solo debug permite HTTP y depuración de WebView; release exige HTTPS. Este APK local depende del servidor del computador.
+El proyecto utiliza Java 17, Gradle 8.9, Android Gradle Plugin 8.7.3 y SDK 35. Admite Android 8 o posterior. El origen del servidor se incorpora en `BuildConfig.ORIGIN` durante la compilación.
 
-Necesitas Android SDK 35, Java 17 y Gradle 8.9. El proyecto usa Android Gradle Plugin 8.7.3 y admite Android 8 o superior. En `android/` ejecuta, sustituyendo el dominio por tu servidor HTTPS (en Windows usa `gradlew.bat`):
+Desde `android/`, en Windows:
 
-```bash
-./gradlew -PeuOrigin=https://TU-DOMINIO assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+```powershell
+.\gradlew.bat -PeuOrigin=https://TU-DOMINIO assembleDebug
 ```
 
-También puedes importar `android/` en Android Studio con Gradle 8.9 local y definir `euOrigin` en las propiedades locales de Gradle. Para generar AAB de distribución, configura tu firma en el entorno privado de compilación. La app permite la navegación interna al origen configurado y deriva `wa.me` al sistema. El selector de documentos permite subir imágenes sin solicitar acceso general al almacenamiento.
+El APK de prueba se genera en:
 
-#### Instalar el APK en tu teléfono
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
+```
 
-El archivo que se copia es `android/app/build/outputs/apk/debug/app-debug.apk`. El mismo APK sirve para el emulador y para un teléfono con Android 8 o superior: no tiene librerías nativas ni variantes por arquitectura.
-
-**Por cable, como almacenamiento**
-
-1. Conecta el teléfono y elige **Transferencia de archivos** en la notificación de USB.
-2. Copia `app-debug.apk` a la carpeta **Descargas**.
-3. Ábrelo desde **Archivos** y acepta **Instalar apps desconocidas** para esa aplicación. Si Play Protect advierte, elige **Instalar de todos modos**.
-
-**Por la nube**
-
-Envía el APK por Google Drive, Telegram o correo y ábrelo desde el teléfono. Es la vía más rápida si no quieres activar la depuración.
-
-**Con adb por USB**
+Puede copiarse al teléfono e instalarse desde Archivos autorizando esa fuente, o instalarse con ADB y depuración USB:
 
 ```bash
-# Una vez: Ajustes → Información del teléfono → toca "Número de compilación" siete veces
-# Opciones de desarrollador → activa Depuración USB y acepta la huella RSA
-adb devices
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-**Con adb sin cable (Android 11 o superior)**
+Para el emulador, con el servidor local iniciado, el origen de prueba es `http://10.0.2.2:8000`. Las compilaciones release requieren HTTPS. La distribución de producción necesita configurar su firma; el APK debug usa la firma de depuración.
 
-Activa **Depuración inalámbrica** en Opciones de desarrollador, vincula el teléfono con el código de seis dígitos y ejecuta:
-
-```bash
-adb pair 192.168.1.20:37000
-adb connect 192.168.1.20:41000
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-```
-
-Reinstalar con `-r` conserva la sesión y los datos; `adb uninstall co.emprendeu.mobile` los borra. Este APK está firmado con la clave de depuración: sirve para probar y compartir por enlace, no para publicar en Play Store. Solo hay que recompilarlo si cambia el origen HTTPS o el código de la app.
+Los cambios en Python, HTML, CSS o JavaScript se reciben desde el servidor al abrir la aplicación. Hace falta una nueva compilación si cambia el origen o el código y los recursos nativos. Una actualización instalable sobre la anterior debe conservar el identificador y una firma compatible.
 
 ### iOS
 
-En macOS instala Xcode con un simulador iOS 16 o posterior y XcodeGen (`brew install xcodegen`). En `ios/EmprendeU/App.swift` sustituye el valor de `DirectoryView.origin` por el origen HTTPS público del servidor. Luego:
+El cliente tiene iOS 16 como versión mínima. Antes de compilar se configura el origen HTTPS en `DirectoryView.origin`, dentro de `ios/EmprendeU/App.swift`.
+
+En macOS con Xcode y XcodeGen:
 
 ```bash
 cd ios
@@ -127,105 +309,69 @@ xcodegen generate
 open EmprendeU.xcodeproj
 ```
 
-Selecciona **EmprendeU**, un simulador y **Run**. Para un iPhone físico, establece tu **Team** y un **Bundle Identifier** propio en Signing & Capabilities.
+En Xcode se seleccionan el destino, el equipo de firma y el identificador de la aplicación. El proyecto contiene el código fuente del cliente; la instalación en dispositivos y la distribución requieren la firma correspondiente de Apple.
 
-## Despliegue y configuración
+## Datos, permisos y seguridad
 
-En un host con almacenamiento persistente, instala las dependencias y configura las variables con el gestor de procesos del servidor. Arranca Python y pon un proxy HTTPS con certificado válido delante del puerto local:
+Las tablas principales representan universidades, usuarios, sesiones, publicaciones, favoritos, reseñas, reportes y avisos. `attempts` controla los intentos de autenticación y `password_resets` conserva los hashes de los tokens de recuperación.
 
-```bash
-python -m server.manage init
-python -m uvicorn server.app:app --host 127.0.0.1 --port 8000
-```
+- Las contraseñas se guardan con scrypt y una sal aleatoria por cuenta.
+- Las sesiones usan tokens aleatorios. En la base se guarda su hash y en el cliente una cookie HttpOnly, SameSite=Strict y Secure fuera del modo de desarrollo HTTP.
+- La sesión caduca a los siete días; cerrar sesión revoca el token del servidor.
+- Recuperar la contraseña consume el enlace y revoca las sesiones anteriores.
+- El servidor comprueba el rol y la propiedad de cada recurso antes de permitir modificaciones.
+- Las consultas enlazan los valores como parámetros en lugar de concatenar entradas del usuario al SQL.
+- Las escrituras exigen una cabecera propia y las peticiones tienen un límite de tamaño.
+- Las fotos se decodifican, validan y vuelven a codificar en WebP antes de persistirlas.
+- Las publicaciones pausadas u ocultas no son accesibles públicamente, incluidas sus imágenes.
+- Las tablas de PostgreSQL habilitan RLS sin políticas públicas para acceso directo desde el navegador.
 
-| Variable | Uso |
-|---|---|
-| `DATABASE_URL` | Conexión PostgreSQL de Supabase, con `sslmode=require`. Prioritaria frente a SQLite. |
-| `EU_DATABASE` | Solo desarrollo local: ruta SQLite, por defecto `data/emprende.sqlite3`. |
-| `EU_PUBLIC_ORIGIN` | Origen HTTPS público usado en los enlaces de recuperación. |
-| `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `GMAIL_SENDER` | Credenciales OAuth de Gmail API y correo emisor; solo en el servidor. |
-| `EU_OPERATOR` | Nombre público del responsable, mostrado en los textos legales. |
-| `EU_PRIVACY_EMAIL` | Correo público para solicitudes de privacidad. |
-| `EU_DEV_HTTP` | Solo el valor `1` permite cookies de sesión por HTTP para desarrollo. `run.py` lo habilita únicamente al escuchar en loopback. En producción dejar sin definir. |
+Las fotos y miniaturas están en la misma base de datos que las publicaciones. Un respaldo de PostgreSQL debe incluirlas. En SQLite, `data/` contiene información persistente y debe conservarse cuando se quiera mantener la instalación local.
 
-Las fotos se guardan en la misma base que las publicaciones (BYTEA en PostgreSQL). Un reinicio del servidor no las borra cuando `DATABASE_URL` apunta a Supabase. Los secretos viven en `.env` local o en las variables del hosting; nunca en el APK. El esquema se inicializa automáticamente. Respaldar PostgreSQL con `pg_dump`; las fotos quedan incluidas. En Render se rechaza el arranque sin `DATABASE_URL` para evitar guardar datos en disco efímero.
+### Ejemplo: un aviso de reposición
 
-### Hosting gratuito recomendado: Render + Supabase
+El vendedor envía `PATCH /api/listings/{id}` con `{"field":"stock","value":true}`. El servidor verifica que sea el dueño y consulta el estado anterior dentro de una transacción. Si la publicación estaba agotada y es visible, crea un aviso para cada usuario que la tenga en favoritos. Repetir la misma actualización no genera otra reposición si ya estaba disponible.
 
-El APK guarda el origen HTTPS en `BuildConfig.ORIGIN`. Para que el primer APK siga funcionando sin reinstalarlo, el servidor debe vivir en una URL fija. `render.yaml` define ese servicio.
+Los avisos se consultan al abrir la bandeja de la aplicación. No son notificaciones push del sistema operativo.
 
-1. Publica el repositorio en GitHub. En la carpeta del proyecto: `git init`, `git add .` y `git commit -m "Emprende U"`. Crea el repositorio remoto y ejecuta `git push`. `.venv/` y `data/` ya están ignorados.
-2. En Render elige **New → Blueprint**, conecta el repositorio y aplica `render.yaml`. El servicio queda en `https://<nombre>.onrender.com`. Si ese nombre ya está ocupado, cámbialo en `render.yaml` antes de aplicar.
-3. Configura `DATABASE_URL` con la conexión Supabase descrita abajo, `EU_OPERATOR`, `EU_PRIVACY_EMAIL`, `EU_PUBLIC_ORIGIN` y las variables Gmail si usarás recuperación. No definas `EU_DEV_HTTP`: en producción la cookie debe viajar solo por HTTPS.
-4. El servidor inicializa tablas y universidades al arrancar. Para agregar muestras opcionales, ejecuta `python -m server.manage demo` localmente con `.env` apuntando a Supabase; no es necesario para comenzar.
-5. Compila el APK una sola vez con esa URL desde `android/`: `./gradlew -PeuOrigin=https://<nombre>.onrender.com assembleDebug` (en Windows, `gradlew.bat`). A partir de ahí, el mismo archivo sigue funcionando aunque reinicies el servidor o el computador.
+## Rendimiento
 
-Render ejecuta este proyecto como **Web Service dinámico**, no como sitio estático. Su disco gratuito es efímero; por eso se perdía SQLite. La recomendación es mantener FastAPI en Render gratuito y guardar cuentas, publicaciones y fotos en PostgreSQL de Supabase Free. El servicio puede dormirse y el primer acceso tardar. Supabase Free también tiene cuotas y puede pausar proyectos inactivos; no equivale a disponibilidad ilimitada. Consulta los límites vigentes en [Render](https://render.com/docs/free) y [Supabase](https://supabase.com/pricing).
+- **Conexiones:** el servicio reutiliza un pool de una a cinco conexiones PostgreSQL por proceso, en lugar de abrir una conexión nueva para cada petición.
+- **Compresión:** las respuestas elegibles de al menos 500 bytes pasan por gzip cuando el cliente lo acepta.
+- **Archivos estáticos:** el HTML incorpora una versión calculada desde el contenido de JavaScript y CSS. Las URLs versionadas permiten caché larga y cambian cuando cambia el archivo.
+- **Miniaturas:** las tarjetas utilizan WebP de hasta 480 px. El detalle y la publicación destacada conservan la imagen grande.
+- **Publicaciones existentes:** la columna de miniaturas se incorpora al inicializar la base. La miniatura de una foto antigua se genera y guarda al primer acceso.
+- **Caché de imágenes:** ETag y caché privada con revalidación evitan reenviar una imagen sin cambios, comprobando antes sus permisos de acceso.
+- **Carga inicial:** el catálogo y los datos iniciales se solicitan en paralelo. Estos últimos se reutilizan en memoria durante 30 segundos y se invalidan tras escrituras o errores de sesión.
+- **Carga progresiva:** el catálogo usa paginación y las tarjetas solicitan sus imágenes con carga diferida.
 
-#### Conectar Supabase
-
-1. Crea un proyecto Free en Supabase y guarda la contraseña de PostgreSQL.
-2. En **Connect → Session pooler**, copia la URI PostgreSQL (compatible con IPv4). Sustituye la contraseña, codificando los caracteres especiales como URL, y añade `?sslmode=require`.
-3. Guarda la URI como `DATABASE_URL` en `.env` o Render. Usa el usuario servidor `postgres.<project-ref>` de esa conexión, no la clave pública `anon`.
-4. Ejecuta `python -m server.manage init` o inicia el servidor. Se crean tablas y tres universidades. El esquema activa RLS sin políticas públicas: el frontend solo accede a FastAPI, nunca directamente a las tablas de Supabase.
-5. Crea una cuenta desde la app. Comprueba que permanece tras reiniciar FastAPI. No se importan los usuarios anteriores, tal como se solicitó.
-
-El conector está preparado; crear el proyecto y proporcionar la URI es necesario para activar la persistencia externa. Los datos locales no se transfieren automáticamente. Para comenzar vacío en una instalación concreta: `python -m server.manage reset-users`. Este comando elimina **todos** sus usuarios, publicaciones, favoritos, reseñas, avisos, reportes y sesiones; conserva universidades. Nunca se ejecuta automáticamente al desplegar.
-
-#### Recuperación de contraseña con Gmail
-
-Se usa **Gmail API por HTTPS**, evitando depender de puertos SMTP que algunos hostings gratuitos bloquean. El correo destinatario puede ser Gmail u otro proveedor.
-
-1. En Google Cloud crea un proyecto, habilita **Gmail API** y configura la pantalla de consentimiento OAuth.
-2. Crea un cliente OAuth web. Para obtener el refresh token manualmente puedes usar [OAuth Playground](https://developers.google.com/oauthplayground), con tus propias credenciales y su URL como redirect autorizado.
-3. Autoriza únicamente `https://www.googleapis.com/auth/gmail.send` con la cuenta que enviará los mensajes. Intercambia el código por tokens y guarda el **refresh token**.
-4. Completa `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `GMAIL_SENDER` y `EU_PUBLIC_ORIGIN` (el dominio HTTPS de Render).
-5. Prueba **Cuenta → Olvidé mi contraseña** con un correo registrado. El enlace vence en 30 minutos, solo se usa una vez y cierra las sesiones previas. Si falta la configuración, se muestra un aviso explícito.
-
-En modo OAuth de pruebas Google puede caducar el refresh token a los siete días para este alcance. Configura el consentimiento para tu uso definitivo según los requisitos de Google. No se necesita la contraseña habitual de Gmail. Las pruebas automáticas simulan el envío; la entrega real requiere estas credenciales.
-
-## Identidad visual y animación
-
-El tema sigue la universidad de la cuenta: **Llanos rojo**, **Cooperativa verde menta**, **Santo Tomás azul cobalto**. En registro se previsualiza al cambiar de universidad. Para visitantes se usa la universidad del filtro; sin selección se muestra un tema neutro negro. Los botones principales, categorías seleccionadas, favoritos guardados y marcadores de navegación usan el tema. La menta utiliza texto oscuro para mantener contraste. Los enlaces legales y acciones de texto permanecen negros; los estados de validación conservan su significado verde/rojo.
-
-El catálogo utiliza dos columnas en teléfonos, tres a partir de 680 px y cuatro a partir de 920 px. El panel principal destaca la publicación más reciente. La fotografía aporta color sobre una interfaz neutra. La tipografía solicita Inter y dispone de una alternativa de sistema si el dispositivo carece de ella.
-
-El movimiento es discreto: la publicación destacada aparece en una secuencia breve, las fichas tienen entrada suave, la foto responde al puntero y los controles reaccionan al tacto. Los skeletons acompañan las consultas y los botones muestran un indicador circular mientras se ejecuta una acción. La preferencia del sistema de reducir movimiento suprime los desplazamientos y los bucles. Las variables de color y la curva de movimiento están al inicio de la hoja de estilos.
-
-## Seguridad, términos y privacidad
-
-- **Contraseñas.** Se almacenan como hashes scrypt con sal aleatoria por cuenta (`N=32768, r=8, p=3`) y se comparan en tiempo constante.
-- **Sesiones.** Usan tokens opacos aleatorios, de los que solo se guarda el hash. Caducan en siete días y se revocan al cerrar sesión. La cookie es HttpOnly, SameSite=Strict y Secure por defecto.
-- **Recuperación.** Los enlaces vencen en 30 minutos, se guardan como hash, solo se usan una vez y revocan las sesiones anteriores.
-- **Permisos.** La API comprueba el rol y la propiedad antes de permitir cambios.
-- **Consultas.** Los datos de usuario se enlazan como parámetros del motor de base de datos. La selección de campos para cambiar disponibilidad o pausa usa sentencias predefinidas.
-- **Peticiones.** Las escrituras requieren una cabecera propia y no se habilitan permisos CORS entre orígenes. Los intentos de autenticación se limitan por dirección de conexión y correo. Detrás de un proxy, configura solo las direcciones de proxy de confianza.
-- **Fotos.** Se validan, se redimensionan y se vuelven a codificar en WebP antes de guardarse. Se limita el tamaño de las peticiones.
-- **Base de datos.** En Supabase se activa RLS sin políticas públicas. La app accede mediante una conexión PostgreSQL del servidor, no con las claves públicas del Data API.
-- **Interfaz.** Los textos de los usuarios se escapan al insertarlos. El directorio público del servidor es únicamente `web/`.
-
-En **Cuenta** y en **Registro** se pueden consultar los **Términos y condiciones** y la **Política de privacidad**. El registro exige aceptación y conserva la versión aceptada. Antes de abrir el servicio al público, completa responsable y correo, revisa que las condiciones reflejen la operación real y define cómo atenderás las solicitudes recibidas.
+Estas medidas reducen consultas repetidas y transferencia de datos. El tiempo observado depende de la red, del volumen de información y del estado del hosting; la suspensión del servicio gratuito sigue afectando al primer acceso.
 
 ## Pruebas
+
+Desde la raíz, con el entorno Python activado:
 
 ```bash
 python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
+node --check web/app.js
+node tests/performance_frontend.mjs
 ```
 
-Los siete escenarios de integración incluyen permisos, universidades, filtros, imágenes, publicaciones, favoritos, reposiciones, reseñas, moderación y recuperación de contraseña (caducidad, uso único y revocación de sesiones). Usan SQLite temporal y envío Gmail simulado. El código JavaScript se revisa con `node --check web/app.js`.
+`test_directory.py` recorre rutas reales de FastAPI y comprueba permisos, sesiones, filtros, fotos, favoritos, reposiciones, moderación, recuperación de contraseña, miniaturas, caché y compresión. Por defecto crea una base SQLite temporal para cada caso. El envío de correo se sustituye por una implementación simulada.
 
-Para ejecutar los mismos escenarios con PostgreSQL, define `EU_TEST_POSTGRES` con una URI de pruebas antes de ejecutar unittest. Cada escenario crea y elimina su propio esquema `test_<uuid>`; necesita permiso CREATE SCHEMA. No usa las tablas de la aplicación. Para probar el APK debug mediante CDP: obtén su PID con `adb shell pidof co.emprendeu.mobile`, ejecuta `adb forward tcp:9222 localabstract:webview_devtools_remote_<PID>` y luego `node tests/android_smoke.mjs`. El script crea una cuenta de prueba e imprime su correo para eliminarla después. `EU_SCREENSHOTS` permite indicar una carpeta externa para capturas.
+Para ejecutar esas pruebas contra PostgreSQL se define `EU_TEST_POSTGRES` con una URI de pruebas. Cada caso crea un esquema temporal `test_<uuid>` y lo elimina al terminar; la cuenta necesita permiso para crear esquemas. Esa ejecución comprueba las rutas y el adaptador, pero no constituye una prueba de carga del pool del servicio.
 
-### Estructura y limpieza
+`performance_frontend.mjs` utiliza una red y un documento simulados para comprobar reutilización, vencimiento e invalidación de los datos iniciales, además del inicio paralelo de las peticiones. No necesita cuentas reales ni dependencias npm.
 
-`server/`, `web/`, `android/`, `ios/` y `tests/` contienen código necesario; `web/assets/` contiene las fotografías de muestra usadas por `--demo` y las pruebas. `.venv/` es el entorno local y `data/` contiene los datos locales. Las carpetas `__pycache__/`, `android/.gradle/` y los intermediarios de `android/app/build/` son regenerables y están ignoradas por Git. El APK de prueba se conserva en `android/app/build/outputs/apk/debug/app-debug.apk`.
+`android_smoke.mjs` requiere Node.js 22 o posterior y un APK debug conectado al servidor local. A través de Chrome DevTools Protocol comprueba navegación, formularios y disposición en pantalla. Crea una cuenta de prueba e imprime su correo para su eliminación posterior.
 
-Las carpetas móviles contienen los proyectos fuente. Las compilaciones firmadas y la validación en dispositivos se realizan con el servidor HTTPS y los SDK correspondientes.
+Para habilitar la conexión al WebView debug:
 
-### Referencias técnicas
+```bash
+adb shell pidof co.emprendeu.mobile
+adb forward tcp:9222 localabstract:webview_devtools_remote_<PID>
+node tests/android_smoke.mjs
+```
 
-- [Almacenamiento de contraseñas · OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
-- [Parametrización de consultas · OWASP](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)
-- [Compatibilidad de Android Gradle Plugin 8.7 · Android Developers](https://developer.android.com/build/releases/past-releases/agp-8-7-0-release-notes)
-- [Generación del proyecto de Xcode · XcodeGen](https://github.com/yonaskolb/XcodeGen)
+`<PID>` se sustituye por el identificador obtenido con el primer comando. La variable `EU_SCREENSHOTS` permite elegir una carpeta para guardar capturas del recorrido.

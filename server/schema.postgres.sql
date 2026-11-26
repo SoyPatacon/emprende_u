@@ -1,3 +1,18 @@
+-- Esquema persistente de producción para PostgreSQL.
+-- SERIAL genera identificadores y BYTEA almacena los bytes de fotos y avatares.
+-- Las claves foráneas conservan relaciones entre cuentas, publicaciones y actividad.
+-- Los estados booleanos se representan como INTEGER para compartir consultas con SQLite.
+-- La columna thumb se agrega desde core.initialize a instalaciones nuevas y anteriores.
+--
+-- universities y users: universidades, cuentas, roles y perfil del emprendimiento.
+-- sessions: tokens con hash, usuario autenticado y vencimiento Unix.
+-- listings: productos y servicios, imagen, stock y visibilidad.
+-- favorites: relación única entre usuario y publicación guardada.
+-- reviews: valoración única de cada usuario para un vendedor.
+-- reports: motivos y estado de moderación, sin duplicar usuario/publicación.
+-- notices: avisos de reposición dirigidos a usuarios concretos.
+-- attempts: ventanas y contadores del límite de autenticación.
+-- password_resets: recuperación mediante tokens de un solo uso.
 CREATE TABLE IF NOT EXISTS universities(id SERIAL PRIMARY KEY, name TEXT NOT NULL UNIQUE, city TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(id SERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('comprador','vendedor','admin')), university INTEGER NOT NULL REFERENCES universities, phone TEXT NOT NULL, accepted TEXT NOT NULL, demo INTEGER NOT NULL DEFAULT 0, avatar BYTEA);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, "user" INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, expires BIGINT NOT NULL);
@@ -6,10 +21,13 @@ CREATE TABLE IF NOT EXISTS favorites("user" INTEGER REFERENCES users, listing IN
 CREATE TABLE IF NOT EXISTS reviews("user" INTEGER REFERENCES users, seller INTEGER REFERENCES users, stars INTEGER NOT NULL CHECK(stars BETWEEN 1 AND 5), body TEXT NOT NULL, created TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY("user",seller));
 CREATE TABLE IF NOT EXISTS reports(id SERIAL PRIMARY KEY, "user" INTEGER REFERENCES users, listing INTEGER REFERENCES listings ON DELETE CASCADE, reason TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pendiente', UNIQUE("user",listing));
 CREATE TABLE IF NOT EXISTS notices(id SERIAL PRIMARY KEY, "user" INTEGER REFERENCES users, listing INTEGER REFERENCES listings ON DELETE CASCADE, title TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP::text);
+-- Los índices evitan recorrer todas las filas en consultas frecuentes por propietario.
 CREATE INDEX IF NOT EXISTS notices_user ON notices("user",id);
 CREATE INDEX IF NOT EXISTS listings_seller ON listings(seller);
 CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY, count INTEGER NOT NULL, until BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS password_resets(token TEXT PRIMARY KEY, "user" INTEGER NOT NULL REFERENCES users ON DELETE CASCADE, expires BIGINT NOT NULL);
+-- No se conceden políticas públicas al navegador en Supabase.
+-- FastAPI accede con la conexión privada del servidor y valida los permisos de la aplicación.
 ALTER TABLE universities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;

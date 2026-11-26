@@ -1,6 +1,12 @@
+# API HTTP y servidor ASGI que la ejecuta.
 fastapi==0.141.1
 uvicorn==0.52.1
+# Modelos y validación de las entradas de usuario.
 pydantic==2.13.4
+# Procesamiento de fotos e iconos. Se importa en Python con el nombre PIL.
 Pillow==13.0.0
+# Controlador PostgreSQL con binarios y administración del pool reutilizable.
 psycopg[binary]>=3.2,<4
+psycopg-pool>=3.2,<4
+# Carga las variables del archivo .env sin incorporarlas al código fuente.
 python-dotenv>=1.0,<2

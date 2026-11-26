@@ -1,2 +1,4 @@
+# Las pruebas utilizan el servidor real y, por tanto, también sus dependencias.
 -r requirements.txt
+# Transporte HTTP utilizado por TestClient en la suite de integración.
 httpx==0.28.1

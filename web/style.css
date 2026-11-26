@@ -1,3 +1,5 @@
+/* Variables compartidas: permiten cambiar el tema sin repetir estilos de componentes.
+   Inter se utiliza si está instalada; la pila continúa con las fuentes del sistema. */
 :root {
   font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   color:#191a1d;
@@ -15,6 +17,7 @@
   font-synthesis:none;
 }
 
+/* app.js escribe data-university en <html> según la cuenta o el filtro seleccionado. */
 :root[data-university=llanos] {
   --accent:#c62828;
   --accent-soft:#fdeaea;
@@ -22,6 +25,7 @@
   --accent-ink:#a51f1f;
 }
 
+/* La menta necesita texto oscuro para conservar contraste en los botones. */
 :root[data-university=cooperativa] {
   --accent:#80dec2;
   --accent-soft:#e6f8f1;
@@ -37,6 +41,7 @@
   --accent-ink:#0047ab;
 }
 
+/* Incluye bordes y relleno en los tamaños declarados para simplificar el diseño adaptable. */
 * {
   box-sizing:border-box;
 }
@@ -54,6 +59,7 @@ button,input,textarea,select {
   font:inherit;
 }
 
+/* Manipulation permite gestos normales sin depender del antiguo doble toque para ampliar. */
 button,a,input,select,textarea {
   touch-action:manipulation;
 }
@@ -75,6 +81,7 @@ button,a,input,select,textarea {
   outline-offset:3px;
 }
 
+/* El foco visible conserva una referencia clara al navegar con teclado. */
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {
   outline:2px solid #333;
 }
@@ -88,6 +95,7 @@ h1,h2,h3 {
   text-wrap:balance;
 }
 
+/* clamp combina límites legibles con un tamaño intermedio ligado al ancho de pantalla. */
 h1 {
   font-size:clamp(33px,6vw,54px);
   line-height:1.04;
@@ -122,15 +130,18 @@ small,.meta {
   text-transform:uppercase;
 }
 
+/* Cabecera común: logo, nombre y acceso a la bandeja de avisos. */
 header {
   border-bottom:1px solid var(--edge);
 }
 
+/* El límite de ancho evita líneas y tarjetas demasiado extensas en monitores grandes. */
 .bar,main {
   max-width:1064px;
   margin:auto;
 }
 
+/* safe-area-inset-top respeta las zonas ocupadas por recortes del dispositivo. */
 .bar {
   display:flex;
   align-items:center;
@@ -152,6 +163,7 @@ header {
   gap:9px;
 }
 
+/* Reserva espacio para el logo antes de terminar su descarga. */
 .brand-slot {
   display:grid;
   place-items:center;
@@ -175,6 +187,7 @@ header {
   background:white;
 }
 
+/* Los SVG heredan el color de su botón mediante currentColor. */
 .icon {
   width:21px;
   height:21px;
@@ -186,11 +199,13 @@ header {
   flex:none;
 }
 
+/* El relleno inferior deja espacio a la navegación fija y al área segura del teléfono. */
 main {
   padding:24px 16px calc(105px + env(safe-area-inset-bottom));
   min-height:70vh;
 }
 
+/* Utilidades de composición para filas, grupos verticales y encabezados. */
 .stack {
   display:grid;
   gap:16px;
@@ -226,6 +241,7 @@ main {
   margin:24px 0 12px;
 }
 
+/* La oferta destacada combina texto e imagen; overflow recorta dentro de sus esquinas. */
 .hero {
   position:relative;
   isolation:isolate;
@@ -255,6 +271,7 @@ main {
   color:#e1e1df;
 }
 
+/* La foto cubre la mitad derecha sin deformar su proporción original. */
 .hero img {
   width:100%;
   height:100%;
@@ -273,6 +290,7 @@ main {
   padding:5px 0;
 }
 
+/* La entrada escalonada da continuidad al bloque destacado. */
 .hero-copy>* {
   animation:rise .4s var(--ease) backwards;
 }
@@ -285,6 +303,7 @@ main {
   animation-delay:90ms;
 }
 
+/* Buscador y filtros: el texto puede encogerse sin forzar desbordamiento horizontal. */
 .search {
   background:var(--soft);
   border-radius:16px;
@@ -313,6 +332,7 @@ main {
   margin-bottom:12px;
 }
 
+/* Las categorías se desplazan horizontalmente cuando no caben en una sola fila. */
 .chips {
   overflow-x:auto;
   scrollbar-width:thin;
@@ -320,6 +340,7 @@ main {
   padding:2px 2px 5px;
 }
 
+/* Base común para controles táctiles, con un área mínima de interacción de 44 px. */
 .chip,.secondary,.primary,.danger,.plain {
   display:inline-flex;
   align-items:center;
@@ -351,6 +372,7 @@ main {
   min-height:56px;
 }
 
+/* Las acciones secundarias conservan color neutro; las principales siguen la universidad. */
 .secondary { background:#191919; color:white; border-color:#191919; }
 .secondary:hover { background:#333!important; }
 .primary:hover { background:var(--accent-hover); }
@@ -361,6 +383,7 @@ main {
 .legal-links .plain { justify-content:space-between; text-align:left; border-radius:0; padding:14px 0; border-bottom:1px solid var(--edge); }
 .legal-links .plain:after { content:'›'; }
 .form-intro { margin-bottom:24px; color:var(--quiet); }
+/* Estados de validación y envío: acompañan las notas accesibles creadas en JavaScript. */
 .form-error { color:#a51b35; font-size:14px; }
 .form-error.pending { color:var(--quiet); }
 .field-note { font-weight:400; line-height:1.5; color:#a51b35; }
@@ -375,6 +398,7 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
 .search { padding:0 8px; }
 .search input { min-width:0; }
 .search button { display:grid; place-items:center; font-size:10px; color:var(--quiet); }
+/* Oculta visualmente sin retirar el texto del árbol de accesibilidad. */
 .sr-only { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 
 .plain {
@@ -390,6 +414,7 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
   transform:scale(.97);
 }
 
+/* Diseño móvil primero: dos columnas; las media queries amplían el número después. */
 .grid {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
@@ -401,6 +426,7 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
   display:block;
 }
 
+/* aspect-ratio reserva el espacio de la foto y reduce saltos durante su carga. */
 .thumb {
   position:relative;
   aspect-ratio:4/4.6;
@@ -419,6 +445,7 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
   transition:transform .4s var(--ease);
 }
 
+/* Los efectos de puntero solo se aplican a dispositivos que realmente admiten hover. */
 @media(hover:hover) {
   .card:hover img {
     transform:scale(1.035);
@@ -431,6 +458,7 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
   }
 }
 
+/* Etiqueta superpuesta con fondo legible sobre fotografías de colores variados. */
 .availability {
   position:absolute;
   bottom:8px;
@@ -459,12 +487,14 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
   overflow-wrap:anywhere;
 }
 
+/* Cifras de ancho uniforme facilitan comparar los precios entre tarjetas. */
 .money {
   font-variant-numeric:tabular-nums;
   font-size:14px;
   font-weight:650;
 }
 
+/* La ficha tiene una foto de mayor tamaño que las miniaturas del catálogo. */
 .detail-photo {
   border-radius:12px;
   aspect-ratio:1;
@@ -494,6 +524,7 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
   border-top:1px solid var(--edge);
 }
 
+/* Contenedores informativos y estados de listado vacío comparten superficie neutra. */
 .panel,.empty {
   padding:20px;
   border-radius:12px;
@@ -505,6 +536,7 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
   gap:6px;
 }
 
+/* Formularios y textos legales mantienen un ancho de lectura contenido. */
 .form,.reading {
   display:grid;
   gap:17px;
@@ -518,6 +550,7 @@ input.invalid,select.invalid,textarea.invalid { border:2px solid #b42340; }
   font-weight:600;
 }
 
+/* Texto de 16 px y controles altos para lectura y selección cómodas en móvil. */
 input,select,textarea {
   color:#181818;
   border:1px solid #ccc;
@@ -553,6 +586,7 @@ input[type=checkbox] {
   text-underline-offset:3px;
 }
 
+/* Perfil público del emprendimiento: avatar, nombre y universidad. */
 .shop-head {
   display:flex;
   align-items:center;
@@ -589,6 +623,7 @@ input[type=checkbox] {
   letter-spacing:-.06em;
 }
 
+/* Perfil privado de la cuenta, con colores derivados del tema de su universidad. */
 .profile-hero {
   position:relative;
   isolation:isolate;
@@ -603,6 +638,7 @@ input[type=checkbox] {
   box-shadow:0 20px 44px -30px rgba(0,0,0,.55);
 }
 
+/* Círculo decorativo detrás del contenido, aislado dentro del contexto del perfil. */
 .profile-hero:after {
   content:'';
   position:absolute;
@@ -691,6 +727,7 @@ input[type=checkbox] {
   gap:13px;
 }
 
+/* La etiqueta visible activa el input de archivo nativo sin ocultarlo a la accesibilidad. */
 .avatar-picker {
   position:relative;
   display:flex;
@@ -737,6 +774,7 @@ input[type=checkbox] {
   clip-path:inset(50%);
 }
 
+/* Accesos a publicaciones, favoritos y avisos del usuario autenticado. */
 .account-grid {
   display:grid;
   gap:12px;
@@ -819,6 +857,7 @@ input[type=checkbox] {
   content:'›';
 }
 
+/* Navegación principal siempre accesible en el borde inferior de la pantalla. */
 nav {
   position:fixed;
   bottom:0;
@@ -850,6 +889,7 @@ nav {
   border-radius:18px;
 }
 
+/* La misma marca aria-current informa a lectores de pantalla y selecciona el estilo activo. */
 .navlink[aria-current=page] span {
   background:var(--accent-soft);
   color:var(--accent-ink);
@@ -860,6 +900,7 @@ nav {
   font-weight:700;
 }
 
+/* Diálogo nativo para filtros, reseñas, reportes y confirmaciones. */
 dialog {
   border:0;
   border-radius:20px;
@@ -880,6 +921,7 @@ dialog .close {
   margin-top:12px;
 }
 
+/* Aviso breve sobre la navegación, visible solo cuando JavaScript le asigna texto. */
 #message:not(:empty) {
   position:fixed;
   z-index:9;
@@ -895,6 +937,7 @@ dialog .close {
   font-size:14px;
 }
 
+/* Marcadores de carga: representan la futura distribución mientras llegan datos. */
 .skeleton {
   border-radius:10px;
   min-height:160px;
@@ -917,6 +960,7 @@ dialog .close {
 .skeleton.detail-photo { min-height:0; height:auto; }
 .skeleton.title { margin:0; }
 
+/* Borde circular de bajo peso para indicar una operación en curso. */
 .spinner {
   display:inline-block;
   width:17px;
@@ -935,10 +979,12 @@ dialog .close {
   font-size:19px;
 }
 
+/* El atributo hidden debe prevalecer sobre display:grid o flex de otros componentes. */
 [hidden] {
   display:none!important;
 }
 
+/* Animaciones reutilizadas por indicadores de carga y transiciones de vistas. */
 @keyframes spin {
   to {
     transform:rotate(360deg);
@@ -962,6 +1008,7 @@ dialog .close {
   }
 }
 
+/* Tabletas y ventanas medias: tres columnas y ficha dividida entre imagen y contenido. */
 @media(min-width:680px) {
   main {
     padding:32px 26px 110px;
@@ -995,6 +1042,7 @@ dialog .close {
   }
 }
 
+/* Escritorio: cuatro columnas, manteniendo el ancho máximo definido en main. */
 @media(min-width:920px) {
   .grid {
     grid-template-columns:repeat(4,minmax(0,1fr));
@@ -1004,6 +1052,7 @@ dialog .close {
   }
 }
 
+/* Respeta la preferencia del sistema por reducir movimiento y animaciones repetidas. */
 @media(prefers-reduced-motion:reduce) {
   *,*:before,*:after {
     animation-duration:.001ms!important;

@@ -1,14 +1,17 @@
+# Blueprint de Render: crea el servicio y declara la configuración que necesita.
 services:
   - type: web
     name: emprende-u
     runtime: python
-    plan: free
+    plan: free # Puede suspenderse por inactividad y requiere una base de datos externa.
     region: virginia
+    # El entorno de compilación instala el servidor a partir de sus dependencias declaradas.
     buildCommand: pip install -r requirements.txt
     # --proxy-headers hace que el limitador de intentos vea la IP real del
     # cliente y no la del proxy de Render.
     startCommand: python -m uvicorn server.app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
-    healthCheckPath: /
+    healthCheckPath: / # Render comprueba que el proceso responda por HTTP.
+    # sync:false solicita valores en Render en lugar de guardarlos dentro del repositorio.
     envVars:
       - key: EU_OPERATOR
         sync: false
