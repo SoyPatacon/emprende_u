@@ -179,7 +179,7 @@ async function detail(id){
  return back()+'<div class="detail-layout"><img class="detail-photo" src="'+imageURL(id)+'" alt="'+escape(i.title)+'"><div class="detail-info stack"><small class="eyebrow">'+escape(i.category)+'</small><h1>'+escape(i.title)+'</h1><p class="price">'+rate(i)+'</p><p>'+[i.stock?'Disponible':'Agotado',i.paused?'En pausa':'',i.hidden?'Oculta por moderación':''].filter(Boolean).join(' · ')+'</p><p>'+escape(i.description)+'</p>'+
  (i.subject?'<div class="panel"><strong>'+escape(i.subject)+'</strong><p>'+escape(i.mode)+' · Tarifa por '+escape(i.unit)+'</p></div>':'')+
  '<div class="space compact"><small>Emprendimiento'+(i.demo?' de muestra':'')+'</small>'+link('#shop/'+i.seller,i.shop,'textlink')+'<small>'+escape(i.campus)+'</small></div>'+
- button('contact',boot.user?'Escribir por WhatsApp':'Ingresa para contactar','data-id="'+id+'"','primary')+
+  button('contact',boot.user?'Escribir por WhatsApp':'Ingresa para contactar','data-id="'+id+'"'+(!i.stock||i.paused||i.hidden?' disabled':''),'primary contact-button')+
   '<div class="row">'+button('favorite',i.favorite?'Quitar de favoritos':'Guardar en favoritos','data-id="'+id+'" data-value="'+(!i.favorite)+'" aria-pressed="'+i.favorite+'"',i.favorite?'secondary saved':'secondary')+button('report','Reportar','data-id="'+id+'"','plain')+'</div>'+actions+'</div></div>';
 }
 function offerForm(i={}){
@@ -267,7 +267,8 @@ async function busy(node,work){
  if(node.disabled)return;
   node.disabled=true;node.setAttribute('aria-busy','true');
   const feedback=node.closest('form')?.querySelector('.form-error');
-  if(feedback){feedback.classList.remove('success');feedback.classList.add('pending');feedback.textContent='Procesando… Espera un momento.';}
+  const login=node.closest('form')?.dataset.form==='login';
+  if(feedback){feedback.classList.remove('success');feedback.classList.toggle('pending',!login);feedback.textContent=login?'':'Procesando… Espera un momento.';}
  const status=document.createElement('span');status.className='spinner';status.setAttribute('aria-label','En curso');node.prepend(status);
  try{await work();}
  catch(e){const error=node.closest('form')?.querySelector('.form-error');if(error)error.textContent=e.message;else toast(e.message);}
@@ -391,7 +392,7 @@ document.addEventListener('submit',event=>{
 });
 document.addEventListener('click',event=>{
  // data-act centraliza las acciones de botones y los identificadores del recurso afectado.
- const b=event.target.closest('button');if(!b)return;
+  const b=event.target.closest('button');if(!b||b.disabled)return;
  if(b.classList.contains('close'))return dialog.close();
  const {act,id,value}=b.dataset;if(!act)return;
  if(['contact','favorite','report','review'].includes(act)&&needsLogin())return;
