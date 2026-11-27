@@ -15,14 +15,24 @@ def mail_ready():
 
 
 def send_reset(email, token):
-    """Intercambia el refresh token por acceso temporal y envía el enlace de recuperación."""
+    origin = os.environ['EU_PUBLIC_ORIGIN'].rstrip('/')
+    send_message(email, 'Recupera tu contraseña · Emprende U',
+                 f'Abre este enlace para cambiar tu contraseña (vence en 30 minutos):\n\n{origin}/#reset/{token}\n\nSi no lo solicitaste, ignora este mensaje.')
+
+
+def send_verification(email, token):
+    origin = os.environ['EU_PUBLIC_ORIGIN'].rstrip('/')
+    send_message(email, 'Confirma tu correo · Emprende U',
+                 f'Confirma tu correo con este enlace de un solo uso (vence en 24 horas):\n\n{origin}/#verify/{token}\n\nSi no creaste esta cuenta, ignora este mensaje.')
+
+
+def send_message(email, subject, body):
+    """Intercambia el refresh token por acceso temporal y envía un mensaje."""
     message = EmailMessage()
     message['From'] = os.environ['GMAIL_SENDER']
     message['To'] = email
-    message['Subject'] = 'Recupera tu contraseña · Emprende U'
-    origin = os.environ['EU_PUBLIC_ORIGIN'].rstrip('/')  # Evita una doble barra al formar la URL.
-    # El fragmento #reset se interpreta en la interfaz, no como una ruta HTTP del servidor.
-    message.set_content(f'Abre este enlace para cambiar tu contraseña (vence en 30 minutos):\n\n{origin}/#reset/{token}\n\nSi no lo solicitaste, ignora este mensaje.')
+    message['Subject'] = subject
+    message.set_content(body)
     try:
         # OAuth permite enviar correo sin guardar la contraseña de la cuenta de Gmail.
         payload = urlencode({'client_id':os.environ['GMAIL_CLIENT_ID'], 'client_secret':os.environ['GMAIL_CLIENT_SECRET'],

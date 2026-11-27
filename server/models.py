@@ -26,9 +26,12 @@ class Signup(Login):
     phone: str = Field(default="",pattern=r"^(?:[1-9][0-9]{7,14})?$")
     role: Literal["comprador","vendedor"]  # Administración no se crea desde el registro público.
     accepted: Literal[True]
+    confirm: str = Field(min_length=12,max_length=128)
 
     @model_validator(mode="after")
     def seller_phone(self):
+        if self.password != self.confirm:
+            raise ValueError("Las contraseñas no coinciden.")
         # El WhatsApp es obligatorio solo cuando se registra un vendedor.
         if self.role=="vendedor" and not self.phone:
             raise ValueError("El vendedor necesita WhatsApp con indicativo.")
@@ -48,6 +51,7 @@ class ResetPassword(Input):
     password: str = Field(min_length=12, max_length=128)
 
 class Offer(Input):
+    request_id: str = Field(default="", pattern=r"^[a-zA-Z0-9-]{0,64}$")
     # Los precios son enteros en pesos colombianos, no cantidades con decimales.
     title: short(2,100)
     description: short(5,1200)

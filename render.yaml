@@ -29,3 +29,5 @@ services:
         sync: false
       - key: GMAIL_SENDER
         sync: false
+      - key: EU_MFA_KEY
+        sync: false

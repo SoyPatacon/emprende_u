@@ -50,9 +50,9 @@ Puedes dejar `EU_DATABASE` vacío. `DATABASE_URL` tiene prioridad. Para seguir e
 
 Si ya había un servidor ejecutándose, detenlo con Ctrl+C antes de volver a arrancarlo: los cambios de `.env` requieren reinicio. Abre http://127.0.0.1:8000 y comprueba las tres universidades.
 
-En **Table Editor** de Supabase deben aparecer `universities`, `users`, `listings`, `sessions`, `favorites`, `reviews`, `reports`, `notices`, `attempts` y `password_resets`. Se habilita RLS sin políticas públicas; no lo desactives para que funcione la app: el acceso se realiza por FastAPI con la conexión del servidor.
+En **Table Editor** de Supabase deben aparecer `universities`, `users`, `listings`, `sessions`, `favorites`, `reviews`, `reports`, `notices`, `attempts`, `password_resets`, `auth_tokens`, `auth_recovery`, `drafts` y `creation_requests`. Se habilita RLS sin políticas públicas; el acceso se realiza por FastAPI con la conexión del servidor.
 
-Prueba de persistencia: registra una cuenta, crea una publicación con foto, reinicia Python y comprueba que ambas siguen existiendo. No ejecutes `reset-users`: eliminaría esos datos.
+Prueba de persistencia: configura Gmail, registra una cuenta, verifica el correo, crea una publicación con foto, reinicia Python y comprueba que ambas siguen existiendo. No ejecutes `reset-users`: eliminaría esos datos.
 
 ## 4. Publicar el servidor en Render
 
@@ -61,13 +61,13 @@ Prueba de persistencia: registra una cuenta, crea una publicación con foto, rei
 3. Configura `DATABASE_URL`, `EU_OPERATOR` y `EU_PRIVACY_EMAIL` con los valores anteriores.
 4. Define `EU_PUBLIC_ORIGIN=https://NOMBRE-REAL.onrender.com`, usando el dominio asignado por Render, sin rutas ni `/#...`.
 5. Deja `EU_DEV_HTTP` sin definir o vacío. En producción no debe valer `1`.
-6. Las variables `GMAIL_*` pueden quedar vacías hasta completar el paso siguiente. La recuperación mostrará que aún no está configurada.
+6. Completa las variables `GMAIL_*` del paso siguiente: registro, verificación y recuperación necesitan el servicio de correo. Sin configuración, el registro devuelve un mensaje de servicio no disponible.
 7. Despliega. Al arrancar se crean las tablas automáticamente; no necesitas la consola Shell de Render. Revisa **Logs** si falla el inicio.
-8. Abre la URL HTTPS, registra una cuenta y publica una foto. Haz un nuevo despliegue y comprueba que todo permanece.
+8. Abre la URL HTTPS, registra una cuenta, verifica el correo y publica una foto. Haz un nuevo despliegue y comprueba que todo permanece.
 
 Render sirve FastAPI como **Web Service dinámico**. Supabase conserva los datos. Los planes gratuitos pueden dormir o pausar servicios por inactividad y tienen cuotas: consulta https://render.com/docs/free y https://supabase.com/pricing.
 
-## 5. Activar recuperación de contraseña por Gmail
+## 5. Activar registro, verificación y recuperación por Gmail
 
 La implementación usa **Gmail API por HTTPS y OAuth 2.0**, no SMTP ni la contraseña normal de Gmail.
 
@@ -89,9 +89,28 @@ EU_PUBLIC_ORIGIN=https://NOMBRE-REAL.onrender.com
 ```
 
 9. Guarda y redespliega. Para probarlo localmente, pon también las credenciales en `.env` y reinicia Python; configura el origen al que pueda acceder quien abra el enlace.
-10. Registra una cuenta con un correo que puedas consultar. Ve a **Cuenta → Olvidé mi contraseña**, solicita el enlace, revisa la bandeja y Spam, y cambia la contraseña. Comprueba que puedes entrar con la nueva y que el enlace no puede reutilizarse.
+10. Registra una cuenta con un correo que puedas consultar. Abre el enlace de verificación y pulsa **Confirmar mi correo**. Para reenviarlo, entra en **Cuenta → Seguridad**. Después prueba **Olvidé mi contraseña** desde el acceso: solicita el enlace, revisa la bandeja y Spam, y cambia la contraseña. Comprueba que puedes entrar con la nueva y que el enlace no puede reutilizarse.
 
 El enlace dura 30 minutos y el cambio revoca las sesiones anteriores. En modo OAuth externo de pruebas, Google suele caducar el refresh token a los siete días para este alcance. Para uso continuo, configura la publicación del consentimiento y cumple los requisitos de verificación que Google indique para tu aplicación.
+
+### Segundo factor y actualización de instalaciones existentes
+
+Instala las dependencias actualizadas y genera una clave Fernet una sola vez:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Guarda el resultado como `EU_MFA_KEY` en `.env` o en las variables privadas de Render. Conserva la misma clave entre despliegues y en una copia segura: cifra los secretos TOTP guardados en la base. No la subas al repositorio ni la regeneres al arrancar el servicio.
+
+Cada administrador debe entrar en **Cuenta → Seguridad**, confirmar su contraseña, añadir la clave a su app autenticadora y validar un código. Guarda los ocho códigos de recuperación mostrados una sola vez en un gestor de contraseñas. Cada código se puede usar una sola vez si no está disponible el autenticador. Activar el segundo factor revoca las sesiones anteriores; los siguientes accesos requieren contraseña y código. Sin segundo factor, la sesión del administrador solo permite configurar su cuenta, no usar las rutas administrativas.
+
+Al reiniciar, las migraciones agregan columnas y tablas sin borrar cuentas o publicaciones. Las cuentas existentes quedan con correo pendiente: pueden entrar y reenviar la verificación desde Seguridad. Los administradores existentes deben configurar el segundo factor para continuar moderando.
+
+Los límites de login son cinco fallos por correo en diez minutos y 60 solicitudes por IP; un acceso correcto limpia los fallos de ese correo. Los contadores son persistentes y separados de registro, recuperación y segundo factor. No confíes en cabeceras de IP de clientes arbitrarios: configura el proxy de Uvicorn solo para proxies conocidos del despliegue.
+
+La papelera permite restaurar durante siete días conservando pausas, moderación y favoritos. El plazo se comprueba en el servidor; la limpieza definitiva se ejecuta al consultar el catálogo o la papelera. Los borradores son privados y se guardan explícitamente desde el editor (uno nuevo y uno por publicación existente). Los reintentos de creación desde el mismo formulario usan una clave de idempotencia válida durante siete días.
 
 ## 6. Conectar el APK al dominio definitivo
 

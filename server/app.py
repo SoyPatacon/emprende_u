@@ -21,6 +21,8 @@ from .mail import send_reset, mail_ready
 from dotenv import load_dotenv
 from .core import thumbnail
 from .postgres import open_pool, close_pool
+from .security import router as security_router, limited, login_succeeded, start_session, issue_verification, verified, mfa_challenge
+from .publishing import router as publishing_router, purge_trash
 
 load_dotenv(ROOT / '.env')  # El entorno del hosting tiene prioridad sobre el archivo local.
 
@@ -38,6 +40,8 @@ async def lifespan(app):
 
 # La documentación automática no se publica como parte de la interfaz del directorio.
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(security_router)
+app.include_router(publishing_router)
 
 class BodyLimit:
     """Middleware ASGI: limita escrituras antes de que se decodifique su cuerpo JSON."""
@@ -103,30 +107,11 @@ async def secure_headers(request, call_next):
 async def invalid(request,exc):
     # No se devuelve el contenido rechazado: puede incluir contraseñas o bytes de imágenes.
     message = next((e["msg"].removeprefix("Value error, ") for e in exc.errors() if e["type"]=="value_error"),"Revisa los campos del formulario.")
-    return JSONResponse({"detail":message},422)
+    fields = list({str(e['loc'][-1]) for e in exc.errors() if e['loc'] and e['loc'][-1] != 'body'})
+    return JSONResponse({"detail":message,"fields":fields},422)
 
 def throttle(request, email):
-    """Cuenta intentos por IP y correo durante diez minutos, con límites independientes."""
-    peer = request.client.host if request.client else "local"
-    blocked = False
-    with db() as c:
-        # La limpieza y el incremento se confirman incluso si luego se responde con 429.
-        c.execute("DELETE FROM attempts WHERE until<=unixepoch()")
-        for key, cap in [(digest("ip:"+peer),60),(digest("mail:"+email.casefold()),12)]:
-            c.execute("""INSERT INTO attempts VALUES(?,1,unixepoch()+600)
-                ON CONFLICT(key) DO UPDATE SET count=count+1""",(key,))
-            if c.execute("SELECT count FROM attempts WHERE key=?",(key,)).fetchone()[0]>cap:
-                blocked = True
-    if blocked:
-        raise HTTPException(429,"Demasiados intentos. Inténtalo en diez minutos.")
-
-def start_session(c, uid, response):
-    # El cliente recibe el token original y la base conserva únicamente su hash.
-    token=secrets.token_urlsafe(32)
-    c.execute("DELETE FROM sessions WHERE expires<=unixepoch()")
-    c.execute("INSERT INTO sessions VALUES(?,?,?)",(digest(token),uid,int(time.time())+604800))
-    # 604800 segundos son siete días. HttpOnly impide leer la cookie desde JavaScript.
-    response.set_cookie("eu_session",token,max_age=604800,httponly=True,secure=os.getenv("EU_DEV_HTTP")!="1",samesite="strict",path="/")
+    return limited(request,request.url.path,email)
 
 @app.get("/api/bootstrap")
 def bootstrap(request:Request):
@@ -149,21 +134,25 @@ def signup(data:Signup,request:Request,response:Response):
         except IntegrityError:
             # El mismo mensaje sirve para una restricción de unicidad sin exponer el SQL.
             raise HTTPException(409,"No se pudo registrar esta cuenta.")
-        start_session(c,uid,response)
+        issue_verification(c,{"id":uid,"email":data.email})
+        start_session(c,uid,response,request)
     return {"ok":True}
 
 @app.post("/api/login")
 def login(data:Login,request:Request,response:Response):
     # Se limita el intento antes de realizar el cálculo relativamente costoso de scrypt.
-    throttle(request,data.email)
+    key=limited(request,"login",data.email,cap=5)
     with db() as c:
-        user=c.execute("SELECT id,password FROM users WHERE email=? AND demo=0",(data.email.casefold(),)).fetchone()
+        user=c.execute("SELECT id,password,mfa_secret FROM users WHERE email=? AND demo=0",(data.email.casefold(),)).fetchone()
         # Un hash ficticio mantiene el cálculo incluso cuando el correo no está registrado.
         stored=user["password"] if user else "0"*32+"."+"0"*128
         if not matches(data.password,stored) or not user:
             raise HTTPException(401,"Correo o contraseña incorrectos.")
-        start_session(c,user["id"],response)
-    return {"ok":True}
+        result=mfa_challenge(c,user) if user["mfa_secret"] else {"ok":True}
+        if not user["mfa_secret"]:
+            start_session(c,user["id"],response,request)
+    login_succeeded(key)
+    return result
 
 @app.post("/api/logout")
 def logout(request:Request,response:Response):
@@ -228,6 +217,7 @@ def reset_password(data:ResetPassword, request:Request, response:Response):
         c.execute("UPDATE users SET password=? WHERE id=?", (hashed,row["user"]))
         c.execute("DELETE FROM sessions WHERE user=?", (row["user"],))
         c.execute("DELETE FROM password_resets WHERE user=?", (row["user"],))
+        c.execute("DELETE FROM auth_tokens WHERE user=? AND kind IN ('mfa-login','mfa-setup')",(row["user"],))
     response.delete_cookie("eu_session")
     return {"ok":True}
 
@@ -235,13 +225,14 @@ def reset_password(data:ResetPassword, request:Request, response:Response):
 def catalog(request:Request,q:str="",category:str="",university:int=0,stock:bool=False,scope:str="all",seller:int=0,academic:bool=False,offset:int=0):
     """Construye filtros parametrizados y entrega una página del catálogo."""
     # Por defecto solo se muestran publicaciones visibles y no pausadas.
-    where=["l.hidden=0","l.paused=0"]
+    where=["l.hidden=0","l.paused=0","l.deleted_at IS NULL"]
     params=[]
     with db() as c:
+        purge_trash(c)
         if scope=="mine":
             # El vendedor puede ver también sus propias ofertas pausadas u ocultas.
             user=session(c,request,("vendedor",))
-            where=["l.seller=?"]
+            where=["l.seller=?","l.deleted_at IS NULL"]
             params.append(user["id"])
         elif scope=="favorites":
             # EXISTS filtra favoritos sin multiplicar las filas del listado.
@@ -280,8 +271,8 @@ def image(item:int,request:Request,thumb:bool=False):
     """Sirve foto o miniatura con revalidación, comprobando primero su visibilidad."""
     with db() as c:
         field="thumb" if thumb else "photo"  # Nombre controlado internamente, no texto del usuario.
-        row=c.execute("SELECT seller,hidden,paused,"+field+" AS image FROM listings WHERE id=?",(item,)).fetchone()
-        if not row:
+        row=c.execute("SELECT seller,hidden,paused,deleted_at,"+field+" AS image FROM listings WHERE id=?",(item,)).fetchone()
+        if not row or row["deleted_at"] is not None:
             raise HTTPException(404,"Publicación no disponible.")
         if row["hidden"] or row["paused"]:
             # Solo las imágenes restringidas necesitan resolver la sesión del solicitante.
@@ -328,10 +319,24 @@ def create(data:Offer,request:Request):
     # El vendedor siempre se obtiene de la sesión, nunca de un identificador enviado en el JSON.
     with db() as c:
         seller=session(c,request,("vendedor",))
+        verified(seller)
+        fingerprint=digest(data.model_dump_json(exclude={"request_id"}))
+        if data.request_id:
+            c.execute("DELETE FROM creation_requests WHERE expires<=unixepoch()")
+            claimed=c.execute("INSERT OR IGNORE INTO creation_requests(user,key,fingerprint,expires) VALUES(?,?,?,?)",
+                              (seller["id"],data.request_id,fingerprint,int(time.time())+604800)).rowcount
+            if not claimed:
+                previous=c.execute("SELECT fingerprint,listing FROM creation_requests WHERE user=? AND key=?",(seller["id"],data.request_id)).fetchone()
+                if previous["fingerprint"]!=fingerprint or previous["listing"] is None:
+                    raise HTTPException(409,"Esta solicitud ya fue procesada con otros datos. Recarga el formulario.")
+                return {"id":previous["listing"]}
         values=(seller["id"],data.title,data.description,data.price,data.category,data.subject,data.mode,data.unit,data.stock,photo(data.photo))
         item=c.execute("""INSERT INTO listings(seller,title,description,price,category,subject,mode,unit,stock,photo)
             VALUES(?,?,?,?,?,?,?,?,?,?)""",values).lastrowid
         c.execute("UPDATE listings SET thumb=? WHERE id=?",(thumbnail(values[-1]),item))
+        if data.request_id:
+            c.execute("UPDATE creation_requests SET listing=? WHERE user=? AND key=?",(item,seller["id"],data.request_id))
+        c.execute("DELETE FROM drafts WHERE user=? AND slot='new'",(seller["id"],))
         return {"id":item}
 
 def owned(c,item,request):
@@ -345,12 +350,14 @@ def edit(item:int,data:Offer,request:Request):
     # Una foto vacía conserva los bytes existentes mediante COALESCE.
     with db() as c:
         old=owned(c,item,request)
+        verified(session(c,request))
         image=photo(data.photo) if data.photo else None
         c.execute("""UPDATE listings SET title=?,description=?,price=?,category=?,subject=?,mode=?,unit=?,stock=?,
             photo=COALESCE(?,photo),thumb=COALESCE(?,thumb) WHERE id=?""",(data.title,data.description,data.price,data.category,data.subject,data.mode,data.unit,data.stock,image,thumbnail(image) if image else None,item))
         if data.stock and not old["stock"] and not old["paused"] and not old["hidden"]:
             # Solo el paso real de agotado a disponible dispara avisos.
             restock(c,item,data.title)
+        c.execute("DELETE FROM drafts WHERE user=? AND slot=?",(old["seller"],str(item)))
     return {"id":item}
 
 @app.patch("/api/listings/{item}")
@@ -366,10 +373,11 @@ def status(item:int,data:Status,request:Request):
 
 @app.delete("/api/listings/{item}")
 def delete(item:int,request:Request):
-    # Las claves foráneas eliminan los registros dependientes configurados con CASCADE.
+    # La papelera conserva dependencias durante siete días y no expone la publicación.
     with db() as c:
         owned(c,item,request)
-        c.execute("DELETE FROM listings WHERE id=?",(item,))
+        c.execute("UPDATE listings SET deleted_at=unixepoch() WHERE id=?",(item,))
+        c.execute("DELETE FROM drafts WHERE user=? AND slot=?",(session(c,request)["id"],str(item)))
     return {"ok":True}
 
 @app.put("/api/listings/{item}/favorite")
@@ -420,6 +428,7 @@ def review(seller:int,data:Review,request:Request):
     # Una persona no puede reseñarse a sí misma; repetir la reseña actualiza la anterior.
     with db() as c:
         user=session(c,request)
+        verified(user)
         if seller==user["id"] or not c.execute("SELECT id FROM users WHERE id=? AND role='vendedor'",(seller,)).fetchone():
             raise HTTPException(422,"Elige otro emprendimiento para reseñar.")
         c.execute("""INSERT INTO reviews(user,seller,stars,body) VALUES(?,?,?,?) ON CONFLICT(user,seller) DO UPDATE SET stars=excluded.stars,body=excluded.body""",
@@ -432,7 +441,7 @@ def notices(request:Request):
     with db() as c:
         user=session(c,request)
         return [dict(r) for r in c.execute("""SELECT n.* FROM notices n JOIN listings l ON l.id=n.listing
-            WHERE n.user=? AND l.hidden=0 AND l.paused=0 ORDER BY n.id DESC LIMIT 100""",(user["id"],))]
+            WHERE n.user=? AND l.hidden=0 AND l.paused=0 AND l.deleted_at IS NULL ORDER BY n.id DESC LIMIT 100""",(user["id"],))]
 
 @app.post("/api/notices/read")
 def read(request:Request):
@@ -447,7 +456,7 @@ def pending(request:Request):
     with db() as c:
         session(c,request,("admin",))
         return [dict(r) for r in c.execute("""SELECT r.*,l.title FROM reports r JOIN listings l ON l.id=r.listing
-                                             WHERE state='pendiente' ORDER BY r.id""")]
+                                             WHERE state='pendiente' AND l.deleted_at IS NULL ORDER BY r.id""")]
 
 @app.put("/api/admin/reports/{rid}")
 def moderate(rid:int,data:Decision,request:Request):

@@ -47,7 +47,7 @@ def reset_users():
     initialize()
     with db() as c:
         count = c.execute("SELECT count(*) FROM users").fetchone()[0]
-        for table in ['password_resets', 'sessions', 'favorites', 'reviews', 'reports', 'notices', 'listings', 'users', 'attempts']:
+        for table in ['auth_tokens', 'auth_recovery', 'drafts', 'creation_requests', 'password_resets', 'sessions', 'favorites', 'reviews', 'reports', 'notices', 'listings', 'users', 'attempts']:
             # Se eliminan primero las tablas dependientes para respetar sus claves foráneas.
             c.execute('DELETE FROM '+table)
     print(f'{count} usuarios eliminados, junto con sus publicaciones y datos asociados.')

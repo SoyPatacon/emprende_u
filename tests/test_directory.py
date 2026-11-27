@@ -15,8 +15,9 @@ from PIL import Image
 
 from server.app import app
 from server.core import CATEGORIES, ROOT, db, initialize
+from cryptography.fernet import Fernet
 
-class DirectoryTests(unittest.TestCase):
+class DirectoryCase(unittest.TestCase):
     def setUp(self):
         # Cada caso recibe un directorio propio que se elimina con addCleanup.
         tmp=tempfile.TemporaryDirectory()
@@ -37,9 +38,15 @@ class DirectoryTests(unittest.TestCase):
         else:
             test_url = ''
         # Reemplaza la configuración local antes de abrir conexiones o inicializar tablas.
-        env=patch.dict(os.environ,{"EU_DATABASE":str(Path(tmp.name)/"test.sqlite3"),"EU_DEV_HTTP":"0", "DATABASE_URL":test_url, "RENDER":""})
+        env=patch.dict(os.environ,{"EU_DATABASE":str(Path(tmp.name)/"test.sqlite3"),"EU_DEV_HTTP":"0", "DATABASE_URL":test_url, "RENDER":"", "EU_MFA_KEY":Fernet.generate_key().decode()})
         env.start()
         self.addCleanup(env.stop)
+        mail=patch('server.security.send_verification')
+        self.verification=mail.start()
+        self.addCleanup(mail.stop)
+        ready=patch('server.security.mail_ready',return_value=True)
+        ready.start()
+        self.addCleanup(ready.stop)
         initialize()
         self.guest=self.client() # Visitante sin cookie de sesión.
         self.offer={"title":"Cálculo diferencial","description":"Clase individual de derivadas","price":20000,
@@ -60,12 +67,15 @@ class DirectoryTests(unittest.TestCase):
         # Registra mediante la API para que la prueba use el mismo flujo que un usuario real.
         c=self.client()
         response=c.post("/api/signup",json={"role":role,"university":1,"name":name,"email":f"{name}@example.org",
-                    "password":"contraseña temporal de prueba","phone":"573001234567" if role=="vendedor" else "","accepted":True})
+                    "password":"contraseña temporal de prueba","confirm":"contraseña temporal de prueba","phone":"573001234567" if role=="vendedor" else "","accepted":True})
         self.assertEqual(response.status_code,201,response.text)
         for flag in ["HttpOnly","Secure","SameSite=strict"]:
             self.assertIn(flag,response.headers["set-cookie"])
+        token=self.verification.call_args.args[1]
+        self.assertEqual(c.post('/api/email/verify',json={'token':token}).status_code,200)
         return c
 
+class DirectoryTests(DirectoryCase):
     def test_access_and_session(self):
         # Cubre límites entre visitantes, compradores, propietarios y otros vendedores.
         self.assertEqual(self.guest.get(self.url+"/contact").status_code,401)
@@ -183,6 +193,10 @@ class DirectoryTests(unittest.TestCase):
         admin=self.account("comprador","equipo")
         with db() as c:
             c.execute("UPDATE users SET role='admin' WHERE email=?",("equipo@example.org",))
+        from server.security import totp
+        import time
+        setup=admin.post('/api/mfa/setup',json={'password':'contraseña temporal de prueba'}).json()
+        self.assertEqual(admin.post('/api/mfa/enable',json={'code':totp(setup['secret'],int(time.time())//30)}).status_code,200)
         added=admin.post("/api/admin/universities",json={"name":"Campus Oriente","city":"Acacías"})
         self.assertEqual(added.status_code,200)
         self.assertEqual(len(self.guest.get("/api/bootstrap").json()["universities"]),4)

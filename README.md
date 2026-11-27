@@ -17,6 +17,10 @@ La aplicación permite explorar publicaciones por categoría y universidad, cons
 - **Universidades:** Universidad de los Llanos, Universidad Cooperativa y Universidad Santo Tomás como datos iniciales. Administración permite agregar otras.
 - **Recuperación de contraseña:** enlace enviado por Gmail API, válido durante 30 minutos y de un solo uso.
 - **Información legal:** términos y política de privacidad accesibles desde la interfaz.
+- **Acceso protegido:** confirmación de contraseña al registrarse, mostrar/ocultar contraseña y bloqueo temporal tras cinco fallos de acceso en diez minutos. Los errores de formulario se muestran al enviar, nunca mientras se escribe.
+- **Correo verificado:** enlace de un solo uso válido por 24 horas; se exige verificación para publicar, editar publicaciones y escribir reseñas.
+- **Seguridad de la cuenta:** sesiones activas con dispositivo y vencimiento, cierre individual o de todas las sesiones y segundo factor TOTP obligatorio para administrar, con códigos de recuperación.
+- **Prevención de pérdidas:** confirmaciones explícitas, aviso por cambios sin guardar, borradores privados en el servidor y papelera recuperable durante siete días.
 
 ## Arquitectura
 
@@ -73,6 +77,8 @@ Proyecto_final_app/
 │   ├── models.py               Modelos de validación de entrada
 │   ├── postgres.py             Adaptador SQL y pool de conexiones
 │   ├── mail.py                 Recuperación por correo con Gmail API
+│   ├── security.py             Verificación, sesiones y segundo factor
+│   ├── publishing.py           Borradores privados y papelera
 │   ├── manage.py               Comandos de administración
 │   ├── schema.sql              Esquema de SQLite
 │   └── schema.postgres.sql     Esquema de PostgreSQL
@@ -356,15 +362,18 @@ python -m pip install -r requirements-test.txt
 python -m unittest discover -s tests -v
 node --check web/app.js
 node tests/performance_frontend.mjs
+node tests/browser_security.mjs
 ```
 
-`test_directory.py` recorre rutas reales de FastAPI y comprueba permisos, sesiones, filtros, fotos, favoritos, reposiciones, moderación, recuperación de contraseña, miniaturas, caché y compresión. Por defecto crea una base SQLite temporal para cada caso. El envío de correo se sustituye por una implementación simulada.
+`test_directory.py` recorre rutas reales de FastAPI y comprueba permisos, sesiones, filtros, fotos, favoritos, reposiciones, moderación, recuperación de contraseña, miniaturas, caché y compresión. `test_security.py` cubre límites concurrentes, verificación, revocación de sesiones, segundo factor, papelera, borradores, idempotencia y migración de bases anteriores. Por defecto se crea una base SQLite temporal para cada caso. El envío de correo se simula.
 
-Para ejecutar esas pruebas contra PostgreSQL se define `EU_TEST_POSTGRES` con una URI de pruebas. Cada caso crea un esquema temporal `test_<uuid>` y lo elimina al terminar; la cuenta necesita permiso para crear esquemas. Esa ejecución comprueba las rutas y el adaptador, pero no constituye una prueba de carga del pool del servicio.
+`browser_security.mjs` levanta un servidor aislado con `browser_server.py` y ejecuta formularios reales en Edge sin interfaz gráfica: comprueba validación únicamente al enviar, datos conservados ante errores de red, borradores, navegación con cambios pendientes, papelera, sesiones y segundo factor. En Windows utiliza Edge y `.venv/Scripts/python.exe`; puedes indicar otras rutas con `EU_BROWSER` y `EU_PYTHON`. Los datos y el perfil de navegador son temporales; no usa la base ni las credenciales de correo de tu instalación.
+
+Para ejecutar las pruebas Python contra PostgreSQL se define `EU_TEST_POSTGRES` con una URI de pruebas. Cada caso crea un esquema temporal `test_<uuid>` y lo elimina al terminar; la cuenta necesita permiso para crear esquemas. Esa ejecución comprueba las rutas y el adaptador, pero no constituye una prueba de carga del pool del servicio.
 
 `performance_frontend.mjs` utiliza una red y un documento simulados para comprobar reutilización, vencimiento e invalidación de los datos iniciales, además del inicio paralelo de las peticiones. No necesita cuentas reales ni dependencias npm.
 
-`android_smoke.mjs` requiere Node.js 22 o posterior y un APK debug conectado al servidor local. A través de Chrome DevTools Protocol comprueba navegación, formularios y disposición en pantalla. Crea una cuenta de prueba e imprime su correo para su eliminación posterior.
+`android_smoke.mjs` requiere Node.js 22 o posterior y un APK debug conectado al servidor local. A través de Chrome DevTools Protocol comprueba navegación, formularios y disposición en pantalla. Si defines `EU_SMOKE_EMAIL` con un buzón de prueba propio aún no registrado y tienes Gmail configurado, también crea esa cuenta y comprueba el registro y el cierre de sesión confirmado; imprime el correo para eliminar la cuenta después.
 
 Para habilitar la conexión al WebView debug:
 

@@ -1,5 +1,6 @@
 // Recorrido sobre un WebView debug tras adb forward tcp:9222 localabstract:webview_devtools_remote_<PID>.
-// Crea un vendedor de prueba e imprime su correo para eliminarlo. Requiere Node 22+, sin npm.
+// EU_SMOKE_EMAIL permite registrar un vendedor con un buzón de prueba propio y Gmail configurado.
+// Sin esa variable solo comprueba navegación y formularios. Requiere Node 22+, sin npm.
 // assert y fs son módulos integrados de Node para comprobaciones y capturas opcionales.
 import assert from 'node:assert/strict';
 import { writeFile, mkdir } from 'node:fs/promises';
@@ -34,27 +35,29 @@ try{
  await evaluate(`document.querySelector('form').requestSubmit()`);
  assert.match(await evaluate(`document.querySelector('.form-error').textContent`),/Revisa/);
  await evaluate(`(()=>{const e=document.querySelector('[name="email"]');e.value='prueba@example.org';e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
- assert.equal(await evaluate(`document.querySelector('[name="email"]').classList.contains('valid')`),true);
+ assert.equal(await evaluate(`document.querySelector('[name="email"]').classList.contains('invalid')`),false);
  assert.equal(await evaluate(`(()=>{const a=[...document.querySelectorAll('.legal-links button')].map(e=>e.getBoundingClientRect());return a[1].top>=a[0].bottom;})()`),true);
  await screenshot('android-signup');
  await page('#forgot');
  await evaluate(`(()=>{const f=document.querySelector('form');f.elements.email.value='prueba@example.org';f.requestSubmit();})()`);
  await wait(`!document.querySelector('button[type="submit"]').disabled`);
- assert.match(await evaluate(`document.querySelector('.form-error').textContent`),/no está configurada/);
+ assert.match(await evaluate(`document.querySelector('.form-error').textContent`),/no está configurada|Si el correo está registrado/);
  await screenshot('android-recovery');
  await page('#signup');
- // La marca temporal evita reutilizar el correo de una ejecución anterior.
- const email='android-smoke-'+Date.now()+'@example.org';
- await evaluate(`(()=>{const f=document.querySelector('form');f.elements.name.value='Prueba Android';f.elements.email.value=${JSON.stringify(email)};f.elements.password.value='contraseña Android de prueba';f.elements.role.value='vendedor';f.elements.role.dispatchEvent(new Event('change',{bubbles:true}));f.elements.phone.value='573001234567';f.elements.accepted.checked=true;f.requestSubmit();})()`);
- await wait(`location.hash==='#account'&&!main.hasAttribute('aria-busy')`);
- assert.match(await evaluate('main.textContent'),/Prueba Android/);
+ const email=process.env.EU_SMOKE_EMAIL;
+ if(email){
+ await evaluate(`(()=>{const f=document.querySelector('form');f.elements.name.value='Prueba Android';f.elements.email.value=${JSON.stringify(email)};f.elements.password.value='contraseña Android de prueba';f.elements.confirm.value=f.elements.password.value;f.elements.role.value='vendedor';f.elements.role.dispatchEvent(new Event('change',{bubbles:true}));f.elements.phone.value='573001234567';f.elements.accepted.checked=true;f.requestSubmit();})()`);
+ await wait(`location.hash==='#security'&&!main.hasAttribute('aria-busy')`);
+ assert.match(await evaluate('main.textContent'),/Pendiente de verificación/);
  await page('#edit');
  await evaluate(`(()=>{const f=document.querySelector('form');f.elements.category.value='Tutorías';f.elements.category.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  assert.equal(await evaluate(`document.querySelector('[name="subject"]').required`),true);
  await screenshot('android-offer');
  await page('#account');
  await evaluate(`document.querySelector('[data-act="logout"]').click()`);
+ await evaluate(`document.querySelector('[data-act="confirmLogout"]').click()`);
  await wait(`location.hash==='#catalog'&&!main.hasAttribute('aria-busy')`);
- console.log('PASS: Android WebView navigation, no overflow, 3 universities, validation, legal layout, recovery feedback, signup, academic fields, logout.');
  console.log('Test account to remove:',email);
+ }
+ console.log('PASS: Android WebView navigation, no overflow, universities, submit-only validation, legal layout and recovery feedback'+(email?', signup, academic fields and confirmed logout.':'.'));
 }finally{ws.close();}

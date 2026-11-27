@@ -24,7 +24,7 @@ CATEGORIES = ["Comida", "Ropa", "Joyería / oro", "Celulares y tecnología", "Va
 VERSION = "1.1"  # Versión de los términos que queda registrada al aceptar el registro.
 # Solo se seleccionan datos públicos: ni contraseñas, ni teléfonos, ni bytes de fotos.
 COLUMNS = """l.id,l.seller,l.title,l.description,l.price,l.category,l.subject,l.mode,l.unit,
-             l.stock,l.paused,l.hidden,l.created,u.name AS shop,u.university,v.name AS campus,u.demo"""
+             l.stock,l.paused,l.hidden,l.deleted_at,l.created,u.name AS shop,u.university,v.name AS campus,u.demo"""
 JOIN = " FROM listings l JOIN users u ON u.id=l.seller JOIN universities v ON v.id=u.university "
 # Permite manejar restricciones duplicadas con el mismo bloque except en ambos motores.
 IntegrityError = (sqlite3.IntegrityError, psycopg.IntegrityError)
@@ -83,6 +83,20 @@ def initialize():
             c.execute("ALTER TABLE listings ADD COLUMN IF NOT EXISTS thumb BYTEA")
         elif "thumb" not in [row[1] for row in c.execute("PRAGMA table_info(listings)")]:
             c.execute("ALTER TABLE listings ADD COLUMN thumb BLOB")
+        additions = {
+            "users": {"email_verified":"INTEGER NOT NULL DEFAULT 0", "mfa_secret":"TEXT NOT NULL DEFAULT ''", "mfa_last":"BIGINT NOT NULL DEFAULT -1"},
+            "sessions": {"id":"TEXT NOT NULL DEFAULT ''", "agent":"TEXT NOT NULL DEFAULT ''", "created":"BIGINT NOT NULL DEFAULT 0", "mfa":"INTEGER NOT NULL DEFAULT 0"},
+            "listings": {"deleted_at":"BIGINT"},
+        }
+        for table, columns in additions.items():
+            existing = [] if os.getenv("DATABASE_URL") else [r[1] for r in c.execute("PRAGMA table_info("+table+")")]
+            for name, definition in columns.items():
+                if os.getenv("DATABASE_URL"):
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {name} {definition}")
+                elif name not in existing:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
+        for row in c.execute("SELECT token FROM sessions WHERE id=''").fetchall():
+            c.execute("UPDATE sessions SET id=? WHERE token=?",(secrets.token_urlsafe(18),row[0]))
         # INSERT OR IGNORE hace que repetir la inicialización no duplique universidades.
         for name in ["Universidad de los Llanos", "Universidad Cooperativa", "Universidad Santo Tomás"]:
             c.execute("INSERT OR IGNORE INTO universities(name,city) VALUES(?,?)", (name, "Villavicencio"))
@@ -109,7 +123,8 @@ def digest(text):
 def session(c, request, roles=(), required=True):
     """Resuelve la cookie, comprueba vencimiento y, si se indica, restringe los roles."""
     # La consulta solo devuelve información del perfil, nunca el hash de la contraseña.
-    user = c.execute("""SELECT u.id,u.name,u.role,u.email,u.university,u.phone,
+    user = c.execute("""SELECT u.id,u.name,u.role,u.email,u.university,u.phone,u.email_verified,
+        CASE WHEN u.mfa_secret='' THEN 0 ELSE 1 END AS mfa_enabled,s.mfa AS mfa_authenticated,
         CASE WHEN u.avatar IS NULL THEN 0 ELSE 1 END AS avatar FROM sessions s
         JOIN users u ON u.id=s.user WHERE s.token=? AND s.expires>unixepoch()""",
         (digest(request.cookies.get("eu_session", "")),)).fetchone()
@@ -118,6 +133,8 @@ def session(c, request, roles=(), required=True):
         raise HTTPException(401, "Inicia sesión para continuar.")
     if roles and user["role"] not in roles:
         raise HTTPException(403, "Tu cuenta no tiene permiso para esta acción.")
+    if roles and user["role"] == "admin" and not user["mfa_authenticated"]:
+        raise HTTPException(403, "Configura el segundo factor desde Seguridad e inicia sesión de nuevo para administrar.")
     return dict(user) if user else None
 
 
@@ -127,7 +144,7 @@ def listing(c, item, user=None, owner=False):
     mine = row and user and user["id"] == row["seller"]
     # El dueño y administración pueden inspeccionar una publicación no pública.
     moderator = user and user["role"] == "admin"
-    if not row or ((row["paused"] or row["hidden"]) and not (mine or moderator)):
+    if not row or row["deleted_at"] is not None or ((row["paused"] or row["hidden"]) and not (mine or moderator)):
         raise HTTPException(404, "Publicación no disponible.")
     if owner and not mine:
         raise HTTPException(403, "Solo el vendedor puede modificar esta publicación.")
