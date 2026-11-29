@@ -49,9 +49,11 @@ class DirectoryCase(unittest.TestCase):
         self.addCleanup(ready.stop)
         initialize()
         self.guest=self.client() # Visitante sin cookie de sesión.
+        image=io.BytesIO()
+        Image.new('RGB',(640,640),'#6B6B6B').save(image,'WEBP')
         self.offer={"title":"Cálculo diferencial","description":"Clase individual de derivadas","price":20000,
                     "category":CATEGORIES[-2],"subject":"Cálculo I","mode":"Virtual","unit":"hora","stock":True,
-                    "photo":base64.b64encode((ROOT/"web/assets/sample5.webp").read_bytes()).decode()}
+                    "photo":base64.b64encode(image.getvalue()).decode()}
         self.seller=self.account("vendedor","taller")
         self.buyer=self.account("comprador","ana")
         self.item=self.seller.post("/api/listings",json=self.offer).json()["id"]

@@ -1,0 +1,22 @@
+/* Tokens de design-v2, adaptados al tema universitario existente.
+   Los componentes se aplican desde style.css al final de la cascada. */
+:root {
+  --color-primary:var(--accent); --color-primary-soft:var(--accent-soft); --color-on-primary:var(--on-accent);
+  --color-ink:#1B1B1B; --color-muted:#6B6B6B; --color-surface:#F4F4F2; --color-bg:#FFFFFF;
+  --color-border:#E3E3E3; --color-danger:#8B1E2B; --color-on-danger:#FFFFFF;
+  --color-warning-soft:#FFF4D6; --color-warning-ink:#6B4200;
+  --color-success-soft:#E3F4EA; --color-success-ink:#14532D;
+  --color-placeholder:#D9D9D9; --color-scrim:rgba(0,0,0,.5); --color-input-border:#8A8A8A;
+  --font-sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --fs-mini:12px; --fs-caption:13px; --fs-support:14px; --fs-note:15px; --fs-body:16px; --fs-lead:17px; --fs-sheet:18px; --fs-section:22px; --fs-price:24px; --fs-detail:28px; --fs-title:32px;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700;
+  --ls-title:-.03em; --ls-section:-.02em; --ls-eyebrow:.12em;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px;
+  --gutter:18px; --grid-gap:12px; --card-gap:20px; --chip-gap:10px;
+  --radius-field:14px; --radius-card:16px; --radius-lg:20px; --radius-sheet:24px; --radius-xl:28px; --radius-pill:999px;
+  --target-min:48px; --field-height:52px; --row-height:56px; --icon:22px; --icon-stroke:1.8;
+  --avatar-size:64px; --service-size:84px; --photo-height:270px;
+  --shadow-sheet:0 -8px 24px rgba(0,0,0,.2); --shadow-float:0 1px 4px rgba(0,0,0,.18);
+  --dur-fast:150ms; --dur-base:200ms; --border-thin:1px; --border-input:1.5px;
+}
+@media(prefers-reduced-motion:reduce){:root{--dur-fast:0ms;--dur-base:0ms}}

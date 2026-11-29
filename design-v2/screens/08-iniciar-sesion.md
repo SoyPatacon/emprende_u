@@ -1,0 +1,5 @@
+# 08 · Iniciar sesión
+**Acción primaria:** "Entrar".
+**Estructura:** Header → título "Iniciar sesión" → Field "Correo electrónico" (tipo email, autocomplete=username) → Field "Contraseña" (autocomplete=current-password, icono ojo) y debajo, alineado a la derecha, enlace texto "Olvidé mi contraseña" → botón primario "Entrar" → botón secundario "Crear una cuenta" → nota legal 13 muted centrada: "Al continuar aceptas los **Términos y condiciones** y la **Política de privacidad**." (enlaces) → BottomNav (Cuenta activo).
+**v1 → v2:** el formulario se abre **sin errores**; quitar el mensaje resumen "Revisa los campos señalados antes de continuar." (con 2 campos basta el error en línea); "Crear una cuenta" pasa de botón negro a secundario outline; Términos y Privacidad pasan de dos filas grandes a nota legal.
+**Validación:** al enviar vacío → error bajo cada campo: "Escribe tu correo." / "Escribe tu contraseña." (en lugar de "Completa este campo."), foco al primer campo con error; al corregir, el error desaparece al instante; nunca borrar lo escrito; el botón "Entrar" nunca se deshabilita por validación (solo mientras envía, con spinner).

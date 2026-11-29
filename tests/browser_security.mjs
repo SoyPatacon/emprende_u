@@ -68,7 +68,7 @@ try{
  await click('[data-act="leavePage"]');await wait(`location.hash==='#mine'&&!main.hasAttribute('aria-busy')`);
  await navigate('#edit');assert.equal(await evaluate(`document.querySelector('[name="title"]').value`),'Borrador de navegador');
  await fill('description','Una descripción completa para probar la publicación.');await fill('price','15000');
- await evaluate(`(async()=>{const raw=await (await fetch('/static/assets/sample0.webp')).blob();const transfer=new DataTransfer();transfer.items.add(new File([raw],'foto.webp',{type:'image/webp'}));const e=document.querySelector('[name="photo"]');e.files=transfer.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await evaluate(`(async()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=640;canvas.getContext('2d').fillRect(0,0,640,640);const raw=await new Promise(r=>canvas.toBlob(r,'image/png'));const transfer=new DataTransfer();transfer.items.add(new File([raw],'foto.png',{type:'image/png'}));const e=document.querySelector('[name="photo"]');e.files=transfer.files;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await send('Network.enable');await send('Network.setBlockedURLs',{urls:['*/api/listings']});
  await submit();
  assert.equal(await evaluate('location.hash'),'#edit');
@@ -76,9 +76,9 @@ try{
  assert.match(await evaluate(`document.querySelector('.form-error').textContent`),/conexión/);
  await send('Network.setBlockedURLs',{urls:[]});
  await submit();await wait(`location.hash.startsWith('#detail/')&&!main.hasAttribute('aria-busy')`);
- await click('[data-act="delete"]');assert.match(await evaluate('dialog.textContent'),/Borrador de navegador/);
+  await click('[data-act="ownerMenu"]');await click('[data-act="delete"]');assert.match(await evaluate('dialog.textContent'),/Borrador de navegador/);
  await click('[data-act="cancel"]');assert.equal(await evaluate('dialog.open'),false);
- await click('[data-act="delete"]');await click('[data-act="confirmDelete"]');await wait(`location.hash==='#mine'&&!main.hasAttribute('aria-busy')`);
+  await click('[data-act="ownerMenu"]');await click('[data-act="delete"]');await click('[data-act="confirmDelete"]');await wait(`location.hash==='#catalog'&&!main.hasAttribute('aria-busy')`);
  await navigate('#trash');await click('[data-act="restore"]');await wait(`!main.hasAttribute('aria-busy')&&!document.querySelector('[data-act="restore"]')`);
  await navigate('#mine');assert.match(await evaluate('main.textContent'),/Borrador de navegador/);
  await navigate('#security');assert.match(await evaluate('main.textContent'),/Este dispositivo/);
@@ -93,7 +93,7 @@ try{
  const recovery=(await evaluate(`document.querySelector('.recovery-codes').textContent`)).split('\n');
  assert.equal(recovery.length,8);await click('dialog .close');
  await navigate('#admin');assert.match(await evaluate('main.textContent'),/Reportes pendientes/);
- await navigate('#account');await click('[data-act="logout"]');await click('[data-act="confirmLogout"]');await wait(`location.hash==='#catalog'&&!main.hasAttribute('aria-busy')`);
+  await navigate('#account');await click('[data-act="logout"]');await wait(`location.hash==='#catalog'&&!main.hasAttribute('aria-busy')`);
  await login('admin');await wait(`location.hash==='#mfa'&&!main.hasAttribute('aria-busy')`);
  await fill('code',recovery[0]);await submit();await wait(`location.hash==='#account'&&!main.hasAttribute('aria-busy')`);
  assert.match(await evaluate('main.textContent'),/admin/);
